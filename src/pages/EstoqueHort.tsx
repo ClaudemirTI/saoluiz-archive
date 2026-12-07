@@ -47,14 +47,17 @@ export default function EstoqueHort() {
   const totalKg = filiais.reduce((s, f) => s + Number(saldos[f.id]?.kg ?? 0), 0)
   const totalValor = filiais.reduce((s, f) => s + Number(saldos[f.id]?.valor ?? 0), 0)
 
-  if (filial) return <FilialHort filial={filial} pai={pai?.nome} voltar={() => abrir(null)} />
-  const ver = busca.get('ver') === 'pedidos' ? 'pedidos' : 'filiais'
+  // Líder (só lança) com uma filial: vai direto para a filial dele, sem lista de filiais nem pedidos da rede
+  const soLider = nivel('estoque_hort') === 'lancar'
+  if (soLider && !carregando && filiais.length === 1 && !filial) return <FilialHort filial={filiais[0]} pai={pai?.nome} voltar={null} />
+  if (filial) return <FilialHort filial={filial} pai={pai?.nome} voltar={soLider && filiais.length === 1 ? null : () => abrir(null)} />
+  const ver = busca.get('ver') === 'pedidos' && !soLider ? 'pedidos' : 'filiais'
   function trocarVer(v: 'filiais' | 'pedidos') {
     const p = new URLSearchParams(busca)
     if (v === 'pedidos') p.set('ver', 'pedidos'); else p.delete('ver')
     setBusca(p)
   }
-  const navVer = (
+  const navVer = soLider ? null : (
     <nav className="abas" aria-label="Estoque HORT">
       {([['filiais', 'Filiais'], ['pedidos', 'Pedidos das filiais']] as const).map(([id, nome]) => (
         <button key={id} type="button" className={`aba${ver === id ? ' ativo' : ''}`}
@@ -135,7 +138,7 @@ const ANTIGAS: Record<string, { aba: string; modo?: Modo }> = {
 }
 type Aba = (typeof ABAS)[number]['id']
 
-function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; voltar: () => void }) {
+function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; voltar: (() => void) | null }) {
   const { nivel } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const pedida = busca.get('aba') ?? ''
@@ -169,14 +172,16 @@ function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; vol
       <header className="cabecalho">
         <span>
           {pai ? `${pai} › ` : ''}
-          <button type="button" onClick={voltar} style={{ background: 'none', border: 0, padding: 0, color: 'var(--acento-texto)', font: 'inherit', cursor: 'pointer' }}>Estoque HORT</button>
+          {voltar
+            ? <button type="button" onClick={voltar} style={{ background: 'none', border: 0, padding: 0, color: 'var(--acento-texto)', font: 'inherit', cursor: 'pointer' }}>Estoque HORT</button>
+            : 'Estoque HORT'}
           {' › '}seu acesso: {NOME_NIVEL[meuNivel]}
         </span>
         <h1>{filial.nome} <em>· {filial.codigo}</em></h1>
       </header>
 
       <nav className="abas" aria-label="Menu da filial">
-        {ABAS.map((a) => (
+        {ABAS.filter((a) => a.id !== 'produtos' || meuNivel !== 'lancar').map((a) => (
           <button key={a.id} type="button" className={`aba${aba === a.id ? ' ativo' : ''}`}
             style={{ background: 'none', border: 0, borderBottom: `2px solid ${aba === a.id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
             onClick={() => irPara(a.id)}>{a.nome}</button>
@@ -186,7 +191,7 @@ function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; vol
       {aba === 'painel' && <Painel filial={filial} produtos={produtos} estoque={estoque} />}
       {aba === 'lancar' && <Lancar filial={filial} produtos={produtos} estoque={estoque} podeLancar={podeLancar} recarregar={carregar} modoInicial={modoPedido} verLancamentos={() => irPara('lancamentos')} />}
       {aba === 'lancamentos' && <Lancamentos filial={filial} produtos={produtos} podeLancar={podeLancar} gerenciar={gerenciar} recarregar={carregar} />}
-      {aba === 'produtos' && <Produtos produtos={produtos} estoque={estoque} gerenciar={gerenciar} recarregar={carregar} />}
+      {aba === 'produtos' && meuNivel !== 'lancar' && <Produtos produtos={produtos} estoque={estoque} gerenciar={gerenciar} recarregar={carregar} />}
     </>
   )
 }

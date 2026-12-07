@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
-import { useAuth } from '../auth'
 import { FiguraProduto } from './figuras'
 import { MOTIVO, qtd, brl, hojeISO, diasAtras, dataBR, nomeProduto } from './comum'
 import type { Filial, Produto } from './comum'
@@ -15,49 +14,50 @@ interface Linha {
 const NOME_TIPO: Record<Tipo, string> = { estoque: 'Estoque', perda: 'Perda', pedido: 'Pedido' }
 const COR_TIPO: Record<Tipo, string> = { estoque: 'ativo', perda: 'inativa', pedido: 'pendente' }
 const NOME_STATUS: Record<string, string> = { pendente: 'aguardando comprador', comprar: 'comprar', transferir: 'transferir', recusado: 'recusado' }
+interface Exclusao { id: number; tipo: Tipo; registro_id: number; descricao: string; motivo: string; pedido_nome: string; pedido_em: string; status: string; decidido_nome: string | null; decidido_em: string | null }
 const hora = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const primeiro = (n: string | null) => (n ?? '—').split(' ')[0]
 
 export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarregar }: {
   filial: Filial; produtos: Produto[]; podeLancar: boolean; gerenciar: boolean; recarregar: () => void
 }) {
-  const { usuario } = useAuth()
   const [dias, setDias] = useState(7)
   const [tipo, setTipo] = useState<'todos' | Tipo>('todos')
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [erro, setErro] = useState('')
+  const [exclusoes, setExclusoes] = useState<Exclusao[]>([])
   const porId = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])), [produtos])
 
   async function carregar() {
     const desde = diasAtras(dias - 1)
-    const hoje = hojeISO()
-    const [c, p, pe, f] = await Promise.all([
+    const [c, p, pe, f, ex] = await Promise.all([
       supabase.from('hort_contagens').select('id, data, produto_id, quantidade, lancado_por, lancado_nome, lancado_em, validado_nome').eq('filial_id', filial.id).gte('data', desde),
       supabase.from('hort_perdas').select('id, data, produto_id, quantidade, motivo, observacao, custo_unit, lancado_por, lancado_nome, lancado_em, validado_nome').eq('filial_id', filial.id).gte('data', desde),
       supabase.from('hort_pedidos').select('id, data, produto_id, quantidade, pedido_nome, pedido_em, status, transferir_de, resposta, respondido_nome').eq('filial_id', filial.id).gte('data', desde),
       supabase.from('filiais').select('id, codigo, nome'),
+      supabase.from('hort_exclusoes').select('*').eq('filial_id', filial.id).gte('pedido_em', `${desde}T00:00:00`).order('pedido_em', { ascending: false }),
     ])
+    setExclusoes((ex.data as Exclusao[]) ?? [])
     const nomeFilial = Object.fromEntries(((f.data as { id: number; codigo: string; nome: string }[]) ?? []).map((x) => [x.id, `${x.codigo} · ${x.nome}`]))
-    const meu = (por: string, em: string) => podeLancar && por === usuario?.id && em.slice(0, 10) === hoje
     const l: Linha[] = [
       ...((c.data as { id: number; data: string; produto_id: number; quantidade: number; lancado_por: string; lancado_nome: string | null; lancado_em: string; validado_nome: string | null }[]) ?? []).map((x) => ({
         tipo: 'estoque' as Tipo, id: x.id, data: x.data, produto_id: x.produto_id, quantidade: Number(x.quantidade),
         quem: primeiro(x.lancado_nome), quando: x.lancado_em, detalhe: 'contagem', validado: x.validado_nome ? `validado por ${primeiro(x.validado_nome)}` : null, aguardando: 'aguardando aprovação',
-        podeExcluir: gerenciar || (meu(x.lancado_por, x.lancado_em) && !x.validado_nome),
+        podeExcluir: gerenciar,
       })),
       ...((p.data as { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_nome: string | null; lancado_em: string; validado_nome: string | null }[]) ?? []).map((x) => ({
         tipo: 'perda' as Tipo, id: x.id, data: x.data, produto_id: x.produto_id, quantidade: Number(x.quantidade),
         quem: primeiro(x.lancado_nome), quando: x.lancado_em,
         detalhe: [MOTIVO[x.motivo] ?? x.motivo, Number(x.custo_unit) > 0 ? brl(Number(x.quantidade) * Number(x.custo_unit)) : '', x.observacao ?? ''].filter(Boolean).join(' · '),
         validado: x.validado_nome ? `validado por ${primeiro(x.validado_nome)}` : null, aguardando: 'aguardando aprovação',
-        podeExcluir: gerenciar || (meu(x.lancado_por, x.lancado_em) && !x.validado_nome),
+        podeExcluir: gerenciar,
       })),
       ...((pe.data as { id: number; data: string; produto_id: number; quantidade: number; pedido_nome: string; pedido_em: string; status: string; transferir_de: number | null; resposta: string | null; respondido_nome: string | null }[]) ?? []).map((x) => ({
         tipo: 'pedido' as Tipo, id: x.id, data: x.data, produto_id: x.produto_id, quantidade: Number(x.quantidade),
         quem: primeiro(x.pedido_nome), quando: x.pedido_em, status: x.status,
         detalhe: x.status === 'pendente' ? 'pedido' : (NOME_STATUS[x.status] ?? x.status) + (x.transferir_de ? ` de ${nomeFilial[x.transferir_de] ?? ''}` : '') + (x.resposta ? ` · “${x.resposta}”` : ''),
         validado: x.respondido_nome ? `respondido por ${primeiro(x.respondido_nome)}` : null, aguardando: 'aguardando comprador',
-        podeExcluir: x.status === 'pendente' && (podeLancar || gerenciar),
+        podeExcluir: gerenciar,
       })),
     ]
     l.sort((a, b) => (a.data === b.data ? b.quando.localeCompare(a.quando) : b.data.localeCompare(a.data)))
@@ -81,6 +81,26 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
     recarregar()
   }
 
+  async function pedirExclusao(l: Linha) {
+    const p = porId[l.produto_id]
+    const motivo = window.prompt(`Por que excluir ${NOME_TIPO[l.tipo].toLowerCase()} de ${qtd(l.quantidade, p?.unidade ?? 'kg')} de ${nomeProduto(p)}?\n\nO master ou o comprador precisa aprovar.`)
+    if (motivo == null) return
+    if (motivo.trim().length < 3) { setErro('Escreva o motivo da exclusão.'); return }
+    setErro('')
+    const { error } = await supabase.rpc('hort_pedir_exclusao', { p_tipo: l.tipo, p_id: l.id, p_motivo: motivo.trim() })
+    if (error) { setErro(error.message.includes('já existe') ? 'Já existe um pedido de exclusão aguardando para este lançamento.' : 'Não foi possível pedir a exclusão.'); return }
+    carregar()
+  }
+
+  async function decidir(e: Exclusao, aprovar: boolean) {
+    if (aprovar && !window.confirm(`Aprovar e apagar?\n\n${e.descricao}\nMotivo: ${e.motivo}`)) return
+    setErro('')
+    const { error } = await supabase.rpc('hort_decidir_exclusao', { p_id: e.id, p_aprovar: aprovar })
+    if (error) { setErro('Não foi possível registrar a decisão.'); return }
+    carregar()
+    recarregar()
+  }
+
   async function validar(tipoV: 'estoque' | 'perda', ids: number[], sim = true) {
     if (ids.length === 0) return
     setErro('')
@@ -89,6 +109,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
     carregar()
   }
 
+  const pendenteDe = (l: Linha) => exclusoes.find((e) => e.status === 'pendente' && e.tipo === l.tipo && e.registro_id === l.id)
   const visiveis = linhas.filter((l) => tipo === 'todos' || l.tipo === tipo)
   const datas = [...new Set(visiveis.map((l) => l.data))]
   const conta = (t: Tipo) => linhas.filter((l) => l.tipo === t).length
@@ -104,6 +125,32 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
         </span>
       </div>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      {exclusoes.length > 0 && (
+        <section className="cartao" style={{ gap: 8 }}>
+          <h3>Pedidos de exclusão</h3>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+            {exclusoes.map((e) => (
+              <li key={e.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 10, borderRadius: 10, background: 'var(--cartao-2)' }}>
+                <div style={{ display: 'grid', gap: 2, flex: '1 1 240px' }}>
+                  <strong style={{ fontSize: 14 }}>{e.descricao}</strong>
+                  <span className="kpi-nota">Motivo: {e.motivo} · pedido por {primeiro(e.pedido_nome)} às {hora(e.pedido_em)}</span>
+                  {e.status === 'pendente'
+                    ? <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--alerta)' }}>⏳ aguardando aprovação do master ou comprador</span>
+                    : <span style={{ fontSize: 13, fontWeight: 700, color: e.status === 'aprovada' ? 'var(--acento-texto)' : 'var(--apagado)' }}>
+                        {e.status === 'aprovada' ? '✔ exclusão aprovada' : '✖ exclusão recusada'} por {primeiro(e.decidido_nome)}{e.decidido_em ? ` às ${hora(e.decidido_em)}` : ''}
+                      </span>}
+                </div>
+                {gerenciar && e.status === 'pendente' && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="botao-sec botao-perigo" onClick={() => decidir(e, true)}>Aprovar e apagar</button>
+                    <button type="button" className="botao-sec" onClick={() => decidir(e, false)}>Recusar</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {datas.length === 0 && <p className="kpi-nota">Nada lançado nos últimos {dias} dias.</p>}
       {datas.map((d) => (
         <section key={d} className="cartao" style={{ gap: 8 }}>
@@ -136,6 +183,9 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
                       ? <button type="button" className="botao-sec" onClick={() => validar(l.tipo as 'estoque' | 'perda', [l.id], false)}>Desfazer validação</button>
                       : <button type="button" className="botao-sec" onClick={() => validar(l.tipo as 'estoque' | 'perda', [l.id])}>Validar</button>)}
                     {l.podeExcluir && <button type="button" className="botao-sec botao-perigo" onClick={() => excluir(l)}>Excluir</button>}
+                    {!gerenciar && podeLancar && (pendenteDe(l)
+                      ? <span className="etiqueta pendente">exclusão pedida</span>
+                      : <button type="button" className="botao-sec" onClick={() => pedirExclusao(l)}>Pedir exclusão</button>)}
                   </div>
                 </li>
               )
@@ -143,7 +193,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
           </ul>
         </section>
       ))}
-      <p className="kpi-nota">Estoque e perdas ficam “aguardando aprovação” até o gestor ou comprador validar. Quem lançou pode excluir no mesmo dia, enquanto não foi validado. Quem gerencia o Estoque HORT pode excluir sempre. Pedido só pode ser excluído enquanto o comprador não respondeu.</p>
+      <p className="kpi-nota">Estoque e perdas ficam “aguardando aprovação” até o gestor ou comprador validar. Para apagar, o líder pede a exclusão com o motivo, e o master ou o comprador aprova.</p>
     </>
   )
 }

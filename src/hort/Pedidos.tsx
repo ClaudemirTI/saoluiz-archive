@@ -11,6 +11,7 @@ interface Pedido {
   resposta: string | null; respondido_nome: string | null; respondido_em: string | null
 }
 interface Envio { id: number; filial_id: number; data: string; enviado_nome: string; enviado_em: string; itens_pedido: number; itens_estoque: number; itens_perda: number }
+interface Exclusao { id: number; filial_id: number; descricao: string; motivo: string; pedido_nome: string; pedido_em: string }
 interface Alerta { pedido_id: number; filial_id: number; quantidade: number; tambem_pediu: boolean; ja_enviou: boolean }
 
 const hora = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
@@ -42,8 +43,11 @@ export function PedidosFiliais() {
   const [so, setSo] = useState<'todos' | 'pendente'>('todos')
   const [origem, setOrigem] = useState<Record<number, string>>({})
   const [erro, setErro] = useState('')
+  const [exclusoes, setExclusoes] = useState<Exclusao[]>([])
 
   async function carregar() {
+    const ex = await supabase.from('hort_exclusoes').select('id, filial_id, descricao, motivo, pedido_nome, pedido_em').eq('status', 'pendente').order('pedido_em')
+    setExclusoes((ex.data as Exclusao[]) ?? [])
     const [pe, en, al, f, pr, pd, minhas] = await Promise.all([
       supabase.from('hort_pedidos').select('*').eq('data', data).order('pedido_em'),
       supabase.from('hort_envios').select('*').eq('data', data).order('enviado_em', { ascending: false }),
@@ -84,6 +88,14 @@ export function PedidosFiliais() {
     carregar()
   }
 
+  async function decidirExclusao(e: Exclusao, aprovar: boolean) {
+    if (aprovar && !window.confirm(`Aprovar e apagar?\n\n${e.descricao}\nMotivo: ${e.motivo}`)) return
+    setErro('')
+    const { error } = await supabase.rpc('hort_decidir_exclusao', { p_id: e.id, p_aprovar: aprovar })
+    if (error) { setErro('Não foi possível registrar a decisão.'); return }
+    carregar()
+  }
+
   function TextoAlerta({ a }: { a: Alerta }) {
     const f = porFilial[a.filial_id]
     const pr = produtos[pedidos.find((p) => p.id === a.pedido_id)?.produto_id ?? 0]
@@ -111,6 +123,29 @@ export function PedidosFiliais() {
         </div>
       )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+
+      {exclusoes.length > 0 && (
+        <section className="cartao" style={{ gap: 8 }}>
+          <h3>Pedidos de exclusão aguardando ({exclusoes.length})</h3>
+          {exclusoes.map((e) => {
+            const f = porFilial[e.filial_id]
+            return (
+              <div key={e.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 10, borderRadius: 10, background: 'var(--cartao-2)' }}>
+                <div style={{ display: 'grid', gap: 2, flex: '1 1 240px' }}>
+                  <strong style={{ fontSize: 14 }}>{f ? `${f.codigo} · ${f.nome} — ` : ''}{e.descricao}</strong>
+                  <span className="kpi-nota">Motivo: {e.motivo} · {e.pedido_nome.split(' ')[0]} às {hora(e.pedido_em)}</span>
+                </div>
+                {gerenciar && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="botao-sec botao-perigo" onClick={() => decidirExclusao(e, true)}>Aprovar e apagar</button>
+                    <button type="button" className="botao-sec" onClick={() => decidirExclusao(e, false)}>Recusar</button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </section>
+      )}
 
       {grupos.length === 0 && <p className="kpi-nota">{pedidos.length === 0 ? 'Nenhum pedido neste dia.' : 'Nenhum pedido aguardando.'}</p>}
 
