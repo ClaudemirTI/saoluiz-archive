@@ -1,0 +1,84 @@
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router-dom'
+import Marca from '../components/Marca'
+import { supabase } from '../supabase'
+import { mascaraCpf, soDigitos } from '../cpf'
+import { useAuth } from '../auth'
+
+const ERRO_PADRAO = 'CPF ou senha incorretos, ou cadastro ainda não aprovado.'
+
+export default function Login() {
+  const { usuario } = useAuth()
+  const [cpf, setCpf] = useState('')
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  if (usuario) return <Navigate to="/" replace />
+
+  async function entrar(e: FormEvent) {
+    e.preventDefault()
+    setErro('')
+    if (soDigitos(cpf).length !== 11 || !senha) {
+      setErro('Preencha o CPF e a senha.')
+      return
+    }
+    setEnviando(true)
+    const { data, error } = await supabase.functions.invoke('login-cpf', {
+      body: { cpf: soDigitos(cpf), senha },
+    })
+    if (error || !data?.access_token) {
+      setErro(ERRO_PADRAO)
+      setEnviando(false)
+      return
+    }
+    const { error: erroSessao } = await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    })
+    if (erroSessao) setErro(ERRO_PADRAO)
+    setEnviando(false)
+  }
+
+  return (
+    <main className="acesso">
+      <div className="acesso-caixa">
+        <Marca />
+        <div className="titulo">
+          <h1>Bom dia!</h1>
+          <p>Entre com seu CPF e senha para acessar as aplicações da São Luiz.</p>
+        </div>
+        <form className="form" onSubmit={entrar} noValidate>
+          <div className="campo">
+            <label htmlFor="cpf">CPF</label>
+            <input
+              id="cpf"
+              inputMode="numeric"
+              autoComplete="username"
+              placeholder="000.000.000-00"
+              value={cpf}
+              onChange={(e) => setCpf(mascaraCpf(e.target.value))}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="senha">Senha</label>
+            <input
+              id="senha"
+              type="password"
+              autoComplete="current-password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+            />
+          </div>
+          {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+          <button className="botao" type="submit" disabled={enviando}>
+            {enviando ? 'Entrando…' : 'Entrar'}
+          </button>
+        </form>
+        <p className="rodape-acesso">
+          Primeiro acesso? <Link to="/cadastro">Faça seu cadastro</Link>
+        </p>
+      </div>
+    </main>
+  )
+}
