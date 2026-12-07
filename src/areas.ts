@@ -52,7 +52,7 @@ export const AREAS: Area[] = [
     nome: 'Gestão de Frota',
     grupo: 'Administrativo',
     pais: ['financeiro', 'diretoria'],
-    resumo: 'Diesel S10 e S500, consumo e custo dos veículos',
+    resumo: 'Média de consumo por veículo e custo por km',
     previsto: ['Saldo dos tanques S10 e S500', 'Lançamento de abastecimento pela filial', 'Consumo por veículo (km/L) e alertas', 'Conferência do tanque pela régua'],
     icone: 'M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17M3 22h12M6 8h6M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3',
     pronta: false,
