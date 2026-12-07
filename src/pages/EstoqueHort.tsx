@@ -13,7 +13,7 @@ import type { Filial, Saldo, Produto, Estoque, LinhaPainel, Perda } from '../hor
 
 // ---------- Página ----------
 export default function EstoqueHort() {
-  const { nivel } = useAuth()
+  const { nivel, minhasFiliais, simulando, usuario } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [saldos, setSaldos] = useState<Record<number, Saldo>>({})
@@ -27,15 +27,15 @@ export default function EstoqueHort() {
   async function carregar() {
     const [f, minhas, s] = await Promise.all([
       supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).eq('participa_hort', true).order('codigo'),
-      supabase.rpc('minhas_filiais'),
+      minhasFiliais(),
       supabase.rpc('hort_saldos'),
     ])
-    const permitidas = new Set(((minhas.data as number[] | null) ?? []).map(Number))
+    const permitidas = new Set(minhas)
     setFiliais(((f.data as Filial[]) ?? []).filter((x) => permitidas.has(x.id)))
     setSaldos(Object.fromEntries(((s.data as Saldo[]) ?? []).map((x) => [x.filial_id, x])))
     setCarregando(false)
   }
-  useEffect(() => { carregar() }, [])
+  useEffect(() => { carregar() }, [simulando, usuario?.id])
 
   function abrir(id: number | null) {
     const p = new URLSearchParams(busca)

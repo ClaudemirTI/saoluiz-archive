@@ -18,7 +18,7 @@ const MODOS: { id: Modo; nome: string; acao: string; dica: string }[] = [
 export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modoInicial, verLancamentos }: {
   filial: Filial; produtos: Produto[]; estoque: Record<number, Estoque>; podeLancar: boolean; recarregar: () => void; modoInicial?: Modo; verLancamentos: () => void
 }) {
-  const { usuario } = useAuth()
+  const { usuario, simulando } = useAuth()
   const [modo, setModo] = useState<Modo>(modoInicial ?? 'estoque')
   const [data, setData] = useState(hojeISO())
   const [carrinhos, setCarrinhos] = useState<Record<Modo, Item[]>>({ estoque: [], perda: [], pedido: [] })
@@ -85,6 +85,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
 
   async function confirmar() {
     if (!usuario || carrinho.length === 0) return
+    if (simulando) { setMsg({ tipo: 'erro', texto: 'Modo "Ver como": nada é gravado. Volte a ser você para lançar de verdade.' }); return }
     setMsg(null)
     setSalvando(true)
     let erro: unknown = null

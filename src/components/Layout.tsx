@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import Marca from './Marca'
 import Sino from './Sino'
 import { useAuth } from '../auth'
-import { NOME_PAPEL } from '../supabase'
+import { NOME_PAPEL, supabase, type Papel } from '../supabase'
 import { AREAS, GRUPOS } from '../areas'
 
 const Icone = ({ d }: { d: string }) => (
@@ -13,7 +13,16 @@ const Icone = ({ d }: { d: string }) => (
 )
 
 export default function Layout() {
-  const { usuario, sair, nivel } = useAuth()
+  const { usuario, sair, nivel, real, simulando, verComo } = useAuth()
+  const souMaster = real?.papel === 'master'
+  const [pessoas, setPessoas] = useState<{ id: string; nome_completo: string; papel: Papel | null }[]>([])
+  const [escolhendo, setEscolhendo] = useState(false)
+  async function abrirVerComo() {
+    setEscolhendo(!escolhendo)
+    if (pessoas.length) return
+    const { data } = await supabase.from('usuarios').select('id, nome_completo, papel').eq('status', 'ativo').neq('id', real?.id ?? '').order('nome_completo')
+    setPessoas((data as { id: string; nome_completo: string; papel: Papel | null }[]) ?? [])
+  }
   const visiveis = AREAS.filter((a) => nivel(a.id) !== 'sem_acesso')
   const classe = ({ isActive }: { isActive: boolean }) => `menu-item${isActive ? ' ativo' : ''}`
   // No celular o menu vira uma barra no topo; o botão abre e fecha a lista
@@ -72,10 +81,28 @@ export default function Layout() {
             <span>{usuario?.papel ? NOME_PAPEL[usuario.papel] : ''}</span>
           </div>
         </div>
+        {souMaster && !simulando && (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <button className="sair" type="button" onClick={abrirVerComo}>👁 Ver como outra pessoa…</button>
+            {escolhendo && (
+              <select aria-label="Ver o portal como" defaultValue="" onChange={(e) => { setEscolhendo(false); verComo(e.target.value || null) }}
+                style={{ height: 40, borderRadius: 6, border: '1px solid var(--borda-2)', background: 'var(--cartao-2)', color: 'var(--texto)', font: 'inherit', padding: '0 8px' }}>
+                <option value="">Escolha a pessoa…</option>
+                {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome_completo}{p.papel ? ` · ${NOME_PAPEL[p.papel]}` : ''}</option>)}
+              </select>
+            )}
+          </div>
+        )}
         <button className="sair" type="button" onClick={sair}>Sair</button>
         </div>
       </aside>
       <main className="conteudo">
+        {simulando && (
+          <div className="aviso aviso-ok" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <span>👁 Você está vendo o portal como <strong>{usuario?.nome_completo}</strong>{usuario?.papel ? ` (${NOME_PAPEL[usuario.papel]})` : ''}. Nada é gravado neste modo.</span>
+            <button type="button" className="botao-sec" onClick={() => verComo(null)}>Voltar a ser {real?.nome_completo.split(' ')[0]}</button>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

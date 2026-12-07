@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
+import { useAuth } from '../auth'
 import { FiguraProduto } from './figuras'
 import { MOTIVO, qtd, brl, hojeISO, diasAtras, dataBR, nomeProduto } from './comum'
 import type { Filial, Produto } from './comum'
@@ -21,6 +22,7 @@ const primeiro = (n: string | null) => (n ?? '—').split(' ')[0]
 export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarregar }: {
   filial: Filial; produtos: Produto[]; podeLancar: boolean; gerenciar: boolean; recarregar: () => void
 }) {
+  const { simulando } = useAuth()
   const [dias, setDias] = useState(7)
   const [tipo, setTipo] = useState<'todos' | Tipo>('todos')
   const [linhas, setLinhas] = useState<Linha[]>([])
@@ -66,6 +68,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
   useEffect(() => { carregar() }, [filial.id, dias])
 
   async function excluir(l: Linha) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     const p = porId[l.produto_id]
     if (!window.confirm(`Excluir ${NOME_TIPO[l.tipo].toLowerCase()} de ${qtd(l.quantidade, p?.unidade ?? 'kg')} de ${nomeProduto(p)} (${dataBR(l.data)})?`)) return
     setErro('')
@@ -82,6 +85,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
   }
 
   async function pedirExclusao(l: Linha) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     const p = porId[l.produto_id]
     const motivo = window.prompt(`Por que excluir ${NOME_TIPO[l.tipo].toLowerCase()} de ${qtd(l.quantidade, p?.unidade ?? 'kg')} de ${nomeProduto(p)}?\n\nO master ou o comprador precisa aprovar.`)
     if (motivo == null) return
@@ -93,6 +97,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
   }
 
   async function decidir(e: Exclusao, aprovar: boolean) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (aprovar && !window.confirm(`Aprovar e apagar?\n\n${e.descricao}\nMotivo: ${e.motivo}`)) return
     setErro('')
     const { error } = await supabase.rpc('hort_decidir_exclusao', { p_id: e.id, p_aprovar: aprovar })
@@ -102,6 +107,7 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
   }
 
   async function validar(tipoV: 'estoque' | 'perda', ids: number[], sim = true) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (ids.length === 0) return
     setErro('')
     const { error } = await supabase.rpc('hort_validar', { p_tipo: tipoV, p_ids: ids, p_validar: sim })

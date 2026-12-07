@@ -31,7 +31,7 @@ function Status({ p, filiais }: { p: Pedido; filiais: Record<number, Filial> }) 
 
 // ============ Comprador / gestor: pedidos de todas as filiais ============
 export function PedidosFiliais() {
-  const { nivel } = useAuth()
+  const { nivel, minhasFiliais } = useAuth()
   const gerenciar = nivel('estoque_hort') === 'gerenciar'
   const [data, setData] = useState(hojeISO())
   const [pedidos, setPedidos] = useState<Pedido[]>([])
@@ -55,12 +55,12 @@ export function PedidosFiliais() {
       supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).eq('participa_hort', true).order('codigo'),
       supabase.from('hort_produtos').select('*'),
       supabase.from('hort_perdas').select('filial_id, quantidade, custo_unit').eq('data', data),
-      supabase.rpc('minhas_filiais'),
+      minhasFiliais(),
     ])
     setPedidos((pe.data as Pedido[]) ?? [])
     setEnvios((en.data as Envio[]) ?? [])
     setAlertas(((al.data as Alerta[]) ?? []).sort((a, b) => Number(b.quantidade) - Number(a.quantidade)))
-    const permitidas = new Set(((minhas.data as number[] | null) ?? []).map(Number))
+    const permitidas = new Set(minhas)
     setFiliais(((f.data as Filial[]) ?? []).filter((x) => permitidas.has(x.id)))
     setProdutos(Object.fromEntries(((pr.data as Produto[]) ?? []).map((p) => [p.id, p])))
     const pp: Record<number, number> = {}
