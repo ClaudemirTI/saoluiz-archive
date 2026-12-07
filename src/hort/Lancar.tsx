@@ -5,7 +5,7 @@ import { FiguraProduto } from './figuras'
 import { UNIDADE, MOTIVO, qtd, kg, hojeISO, dataBR, nomeProduto, casa, numero } from './comum'
 import type { Filial, Produto, Estoque } from './comum'
 
-// Lançar como carrinho de compras: escolhe o produto, põe a quantidade, confere o carrinho e confirma.
+// Lançar como um pedido: escolhe o produto, põe a quantidade, confere o pedido e confirma.
 export type Modo = 'estoque' | 'perda' | 'pedido'
 interface Item { produto_id: number; quantidade: number; motivo?: string; observacao?: string }
 
@@ -118,7 +118,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
     }
     const n = carrinho.length
     setCarrinhos({ ...carrinhos, [modo]: [] })
-    setMsg({ tipo: 'ok', texto: modo === 'pedido' ? `Pedido enviado ao comprador (${n} item(ns) do carrinho).` : `${n} item(ns) salvos em ${dataBR(data)}.` })
+    setMsg({ tipo: 'ok', texto: modo === 'pedido' ? `Pedido enviado ao comprador (${n} item(ns)).` : `${n} item(ns) salvos em ${dataBR(data)}.` })
     carregar()
     recarregar()
   }
@@ -155,7 +155,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
       <div className="carrinho-layout">
         <section className="cartao" style={{ gap: 12 }} aria-label="Produtos">
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            <div><h3>{info.nome}</h3><p>{info.dica} Toque no produto para pôr no carrinho.</p></div>
+            <div><h3>{info.nome}</h3><p>{info.dica} Toque no produto para adicionar ao pedido.</p></div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {modo !== 'pedido' && (
                 <div className="campo curto"><label htmlFor="l-data">Dia</label>
@@ -183,10 +183,10 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
           </div>
         </section>
 
-        <aside id="carrinho" className="cartao carrinho-painel" style={{ gap: 12 }} aria-label="Carrinho">
+        <aside id="carrinho" className="cartao carrinho-painel" style={{ gap: 12 }} aria-label="Pedido">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M3 4h2l2.5 11h11l2-8H6.2" /></svg>
-            <h3 style={{ margin: 0 }}>Carrinho · {info.nome}</h3>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></svg>
+            <h3 style={{ margin: 0 }}>Pedido · {info.nome}</h3>
           </div>
           <span className="kpi-nota">{modo === 'pedido' ? `Pedido de hoje, ${dataBR(dataDoModo)}` : `Dia ${dataBR(dataDoModo)}`} · {filial.codigo} · {filial.nome}</span>
           {carrinho.length === 0 ? <p className="kpi-nota">Vazio. Toque num produto para adicionar.</p> : (
@@ -200,7 +200,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
                       <strong style={{ fontSize: 14, display: 'block' }}>{nomeProduto(p)}</strong>
                       <span className="kpi-nota">{qtd(i.quantidade, p?.unidade ?? 'kg')}{i.motivo ? ` · ${MOTIVO[i.motivo]}` : ''}</span>
                     </button>
-                    <button type="button" aria-label={`Tirar ${nomeProduto(p)} do carrinho`} onClick={() => remover(i.produto_id)}
+                    <button type="button" aria-label={`Tirar ${nomeProduto(p)} do pedido`} onClick={() => remover(i.produto_id)}
                       style={{ width: 36, height: 36, borderRadius: 18, border: '1px solid var(--borda-2)', background: 'transparent', color: 'var(--texto)', cursor: 'pointer', fontSize: 18 }}>×</button>
                   </li>
                 )
@@ -210,12 +210,12 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
           {carrinho.length > 0 && <span className="kpi-nota">{carrinho.length} item(ns) · cerca de {kg(totalKg)}</span>}
           {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
           <button type="button" className="botao" disabled={salvando || carrinho.length === 0} onClick={confirmar}>{salvando ? 'Salvando…' : info.acao}</button>
-          {carrinho.length > 0 && <button type="button" className="botao-sec" onClick={() => setCarrinhos({ ...carrinhos, [modo]: [] })}>Esvaziar carrinho</button>}
+          {carrinho.length > 0 && <button type="button" className="botao-sec" onClick={() => setCarrinhos({ ...carrinhos, [modo]: [] })}>Limpar pedido</button>}
         </aside>
       </div>
 
       {carrinho.length > 0 && (
-        <a href="#carrinho" className="carrinho-flutuante">Ver carrinho ({carrinho.length})</a>
+        <a href="#carrinho" className="carrinho-flutuante">Ver pedido ({carrinho.length})</a>
       )}
 
       {aberto && (
@@ -252,7 +252,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
             {msg?.tipo === 'erro' && <div className="aviso aviso-erro" role="alert">{msg.texto}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button type="button" className="botao-sec" style={{ height: 52 }} onClick={() => setAberto(null)}>Cancelar</button>
-              <button type="button" className="botao" onClick={adicionar}>{naCesta(aberto.id) ? 'Atualizar' : 'Pôr no carrinho'}</button>
+              <button type="button" className="botao" onClick={adicionar}>{naCesta(aberto.id) ? 'Atualizar' : 'Adicionar ao pedido'}</button>
             </div>
           </div>
         </div>
