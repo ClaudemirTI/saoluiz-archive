@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase, NOME_NIVEL } from '../supabase'
 import { useAuth } from '../auth'
 import { AREAS } from '../areas'
+import { FiguraProduto } from '../hort/figuras'
 
 // ---------- Tipos ----------
 interface Filial { id: number; codigo: string; nome: string; cidade: string }
 interface Saldo { filial_id: number; kg: number; valor: number; ultimo_fechamento: string | null }
-interface Produto { id: number; codigo_interno: string | null; codigos_extra: string[]; nome: string; tipo: string | null; unidade: string; peso_medio_kg: number | null; custo_medio: number; preco_venda: number | null; preco_venda_em: string | null; ativo: boolean }
+interface Produto { id: number; codigo_interno: string | null; codigos_extra: string[]; nome: string; tipo: string | null; unidade: string; peso_medio_kg: number | null; custo_medio: number; preco_venda: number | null; preco_venda_em: string | null; foto_url: string | null; ativo: boolean }
 interface Estoque { produto_id: number; quantidade: number; kg: number; valor: number; data_contagem: string }
 interface LinhaPainel { produto_id: number; perda_qtd: number; perda_kg: number; perda_valor: number; venda_qtd: number; venda_kg: number; venda_valor: number }
 interface Perda { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_em: string }
@@ -221,15 +222,15 @@ function Painel({ filial, produtos, estoque }: { filial: Filial; produtos: Produ
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
         <Ranking titulo="Top perdas" nota="em R$, pelo custo do dia da perda" cor="var(--alerta)" vazio="Nenhuma perda lançada no período."
-          itens={topPerdas.map((l) => ({ id: l.produto_id, nome: nomeProduto(porId[l.produto_id]), valor: Number(l.perda_valor), rotulo: brl(Number(l.perda_valor)), detalhe: qtd(Number(l.perda_qtd), porId[l.produto_id]?.unidade ?? 'kg') }))} />
+          itens={topPerdas.map((l) => ({ id: l.produto_id, produto: porId[l.produto_id], nome: nomeProduto(porId[l.produto_id]), valor: Number(l.perda_valor), rotulo: brl(Number(l.perda_valor)), detalhe: qtd(Number(l.perda_qtd), porId[l.produto_id]?.unidade ?? 'kg') }))} />
         <Ranking titulo="Top vendas" nota="estimadas: estoque anterior + entradas − perdas − estoque atual" cor="var(--acento)" vazio="Aparece quando houver pelo menos dois fechamentos de estoque."
-          itens={topVendas.map((l) => ({ id: l.produto_id, nome: nomeProduto(porId[l.produto_id]), valor: Number(l.venda_valor) || Number(l.venda_kg), rotulo: qtd(Number(l.venda_qtd), porId[l.produto_id]?.unidade ?? 'kg'), detalhe: brl(Number(l.venda_valor)) }))} />
+          itens={topVendas.map((l) => ({ id: l.produto_id, produto: porId[l.produto_id], nome: nomeProduto(porId[l.produto_id]), valor: Number(l.venda_valor) || Number(l.venda_kg), rotulo: qtd(Number(l.venda_qtd), porId[l.produto_id]?.unidade ?? 'kg'), detalhe: brl(Number(l.venda_valor)) }))} />
       </section>
     </>
   )
 }
 
-function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: string; cor: string; vazio: string; itens: { id: number; nome: string; valor: number; rotulo: string; detalhe: string }[] }) {
+function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: string; cor: string; vazio: string; itens: { id: number; produto?: Produto; nome: string; valor: number; rotulo: string; detalhe: string }[] }) {
   const max = Math.max(...itens.map((i) => i.valor), 0) || 1
   return (
     <div className="cartao">
@@ -239,7 +240,7 @@ function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: st
           {itens.map((i, n) => (
             <li key={i.id} style={{ display: 'grid', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14 }}>
-                <span><strong>{n + 1}.</strong> {i.nome}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><strong>{n + 1}.</strong>{i.produto && <FiguraProduto nome={i.produto.nome} foto={i.produto.foto_url} tamanho={28} />}{i.nome}</span>
                 <span><strong>{i.rotulo}</strong> <span className="kpi-nota">· {i.detalhe}</span></span>
               </div>
               <div className="barra fina"><div style={{ width: `${(i.valor / max) * 100}%`, background: cor }} /></div>
@@ -247,6 +248,67 @@ function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: st
           ))}
         </ol>
       )}
+    </div>
+  )
+}
+
+// Reduz a foto no próprio aparelho (até 480 px, WebP) antes de enviar
+async function reduzirFoto(arquivo: File): Promise<Blob> {
+  const bmp = await createImageBitmap(arquivo)
+  const escala = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bmp.width * escala)
+  canvas.height = Math.round(bmp.height * escala)
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('foto'))), 'image/webp', 0.82))
+}
+
+function FotoProduto({ produto, recarregar }: { produto: Produto; recarregar: () => void }) {
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  async function escolher(arquivo: File | undefined) {
+    if (!arquivo) return
+    setErro(''); setEnviando(true)
+    try {
+      const blob = await reduzirFoto(arquivo)
+      const caminho = `produtos/${produto.id}-${Date.now()}.webp`
+      const up = await supabase.storage.from('hort-fotos').upload(caminho, blob, { contentType: 'image/webp' })
+      if (up.error) throw up.error
+      const url = supabase.storage.from('hort-fotos').getPublicUrl(caminho).data.publicUrl
+      const { error } = await supabase.from('hort_produtos').update({ foto_url: url }).eq('id', produto.id)
+      if (error) throw error
+      if (produto.foto_url) {
+        const antigo = produto.foto_url.split('/hort-fotos/')[1]
+        if (antigo) await supabase.storage.from('hort-fotos').remove([antigo])
+      }
+      await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: 'trocou_foto_produto_hort', p_detalhes: { codigo: produto.codigo_interno, nome: produto.nome } })
+      recarregar()
+    } catch {
+      setErro('Não foi possível enviar a foto.')
+    }
+    setEnviando(false)
+  }
+  async function remover() {
+    if (!produto.foto_url || !window.confirm('Remover a foto? Volta a aparecer a figura desenhada.')) return
+    const antigo = produto.foto_url.split('/hort-fotos/')[1]
+    await supabase.from('hort_produtos').update({ foto_url: null }).eq('id', produto.id)
+    if (antigo) await supabase.storage.from('hort-fotos').remove([antigo])
+    recarregar()
+  }
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+      <FiguraProduto nome={produto.nome} foto={produto.foto_url} tamanho={96} />
+      <div style={{ display: 'grid', gap: 8 }}>
+        <span className="kpi-nota">{produto.foto_url ? 'Foto do produto' : 'Sem foto: aparece a figura desenhada'}</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label className="botao-sec" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
+            {enviando ? 'Enviando…' : produto.foto_url ? 'Trocar foto' : 'Tirar ou escolher foto'}
+            <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={enviando} onChange={(e) => escolher(e.target.files?.[0])} />
+          </label>
+          {produto.foto_url && <button type="button" className="botao-sec botao-perigo" onClick={remover}>Remover foto</button>}
+        </div>
+        {erro && <span className="kpi-nota" style={{ color: 'var(--alerta)' }}>{erro}</span>}
+      </div>
     </div>
   )
 }
@@ -315,6 +377,9 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{edit.id ? 'Editar produto' : 'Novo produto'}</h3>
           <p>O cadastro vale para todas as filiais. O preço de venda é o do SG e muda com o tempo.</p>
+          {edit.id && produtos.find((p) => p.id === edit.id)
+            ? <FotoProduto produto={produtos.find((p) => p.id === edit.id)!} recarregar={recarregar} />
+            : <p className="kpi-nota">Salve o produto para poder colocar a foto.</p>}
           <div className="form-linha">
             <div className="campo curto"><label htmlFor="p-cod">Código interno</label>
               <input id="p-cod" inputMode="numeric" value={edit.codigo_interno} onChange={(e) => setEdit({ ...edit, codigo_interno: e.target.value })} /></div>
@@ -356,7 +421,7 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
               return (
                 <tr key={p.id} style={{ opacity: p.ativo ? 1 : 0.55 }}>
                   <td><strong>{p.codigo_interno ?? '—'}</strong>{p.codigos_extra?.length ? <span className="kpi-nota" title={p.codigos_extra.join(', ')}> +{p.codigos_extra.length}</span> : null}</td>
-                  <td><strong>{p.nome}</strong>{p.tipo && <> <span className="kpi-nota">{p.tipo}</span></>}{!p.ativo && <span className="etiqueta inativa" style={{ marginLeft: 8 }}>inativo</span>}</td>
+                  <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><FiguraProduto nome={p.nome} foto={p.foto_url} tamanho={40} /><span><strong>{p.nome}</strong>{p.tipo && <> <span className="kpi-nota">{p.tipo}</span></>}{!p.ativo && <span className="etiqueta inativa" style={{ marginLeft: 8 }}>inativo</span>}</span></div></td>
                   <td>{UNIDADE[p.unidade]}{p.peso_medio_kg ? <span className="kpi-nota"> · {Number(p.peso_medio_kg).toLocaleString('pt-BR')} kg</span> : p.unidade !== 'kg' ? <span className="kpi-nota"> · sem peso</span> : null}</td>
                   <td>{p.preco_venda == null ? '—' : brl(Number(p.preco_venda))}{p.preco_venda_em && <><br /><span className="kpi-nota">em {dataBR(p.preco_venda_em)}</span></>}</td>
                   <td>{Number(p.custo_medio) > 0 ? brl(Number(p.custo_medio)) : '—'}</td>
@@ -440,28 +505,27 @@ function LancEstoque({ filial, produtos, podeLancar, recarregar, irProdutos }: {
         </div>
       </div>
       <p className="kpi-nota">{Object.keys(valores).filter((k) => (valores[Number(k)] ?? '').trim() !== '').length} de {ativos.length} produtos preenchidos. A busca só filtra a lista; o que já foi digitado continua guardado.</p>
-      <div className="tabela-box">
-        <table>
-          <thead><tr><th>Código</th><th>Produto</th><th style={{ width: 200 }}>Quantidade</th></tr></thead>
-          <tbody>
-            {visiveis.map((p) => (
-              <tr key={p.id}>
-                <td className="kpi-nota">{p.codigo_interno ?? '—'}</td>
-                <td><label htmlFor={`q-${p.id}`}><strong>{p.nome}</strong>{p.tipo && <> <span className="kpi-nota">{p.tipo}</span></>}</label></td>
-                <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input id={`q-${p.id}`} inputMode="decimal" disabled={!podeLancar} value={valores[p.id] ?? ''} placeholder="—"
-                      onChange={(e) => setValores({ ...valores, [p.id]: e.target.value })}
-                      style={{ width: 120, height: 40, padding: '0 10px', borderRadius: 6, border: '1px solid var(--borda-2)', background: 'var(--cartao-2)', color: 'var(--texto)', font: 'inherit' }} />
-                    <span className="kpi-nota">{UNIDADE[p.unidade]}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {visiveis.length === 0 && <tr><td colSpan={3} className="vazio">Nenhum produto encontrado.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <section aria-label="Produtos para contar" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+        {visiveis.map((p) => {
+          const v = (valores[p.id] ?? '').trim()
+          return (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12, background: 'var(--cartao)', border: `1px solid ${v ? 'var(--acento)' : 'var(--borda)'}` }}>
+              <FiguraProduto nome={p.nome} foto={p.foto_url} tamanho={64} />
+              <div style={{ display: 'grid', gap: 6, minWidth: 0, flex: 1 }}>
+                <label htmlFor={`q-${p.id}`} style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.2 }}>{nomeProduto(p)}</label>
+                <span className="kpi-nota">cód. {p.codigo_interno ?? '—'}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input id={`q-${p.id}`} inputMode="decimal" disabled={!podeLancar} value={valores[p.id] ?? ''} placeholder="—"
+                    onChange={(e) => setValores({ ...valores, [p.id]: e.target.value })}
+                    style={{ width: 110, height: 40, padding: '0 10px', borderRadius: 6, border: '1px solid var(--borda-2)', background: 'var(--cartao-2)', color: 'var(--texto)', font: 'inherit', fontSize: 16 }} />
+                  <span className="kpi-nota">{UNIDADE[p.unidade]}</span>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+        {visiveis.length === 0 && <p className="kpi-nota">Nenhum produto encontrado.</p>}
+      </section>
       {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
       {podeLancar ? <div><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar fechamento'}</button></div>
         : <p className="kpi-nota">Seu acesso é só de visualização.</p>}
@@ -548,6 +612,16 @@ function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { f
                   {Object.entries(MOTIVO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select></div>
             </div>
+            {form.produto_id && porId[Number(form.produto_id)] && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, borderRadius: 12, background: 'var(--cartao-2)' }}>
+                <FiguraProduto nome={porId[Number(form.produto_id)].nome} foto={porId[Number(form.produto_id)].foto_url} tamanho={80} />
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <span className="kpi-rotulo">Confira o produto</span>
+                  <strong style={{ fontSize: 18 }}>{nomeProduto(porId[Number(form.produto_id)])}</strong>
+                  <span className="kpi-nota">cód. {porId[Number(form.produto_id)].codigo_interno ?? '—'} · medida: {UNIDADE[porId[Number(form.produto_id)].unidade]}</span>
+                </div>
+              </div>
+            )}
             <div className="campo"><label htmlFor="pd-obs">Observação (opcional)</label>
               <input id="pd-obs" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>
             {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
@@ -565,7 +639,7 @@ function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { f
             {lista.map((p) => (
               <tr key={p.id}>
                 <td>{dataBR(p.data)}</td>
-                <td><strong>{nomeProduto(porId[p.produto_id])}</strong></td>
+                <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{porId[p.produto_id] && <FiguraProduto nome={porId[p.produto_id].nome} foto={porId[p.produto_id].foto_url} tamanho={32} />}<strong>{nomeProduto(porId[p.produto_id])}</strong></div></td>
                 <td>{qtd(Number(p.quantidade), porId[p.produto_id]?.unidade ?? 'kg')}</td>
                 <td>{MOTIVO[p.motivo] ?? p.motivo}</td>
                 <td>{brl(Number(p.quantidade) * Number(p.custo_unit ?? 0))}</td>
