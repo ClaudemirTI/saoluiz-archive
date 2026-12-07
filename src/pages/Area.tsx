@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { AREAS, filhosDe } from '../areas'
 import { useAuth } from '../auth'
 import { NOME_NIVEL } from '../supabase'
@@ -9,13 +9,17 @@ import Chamados from './Chamados'
 export default function Area() {
   const { id } = useParams()
   const { nivel } = useAuth()
+  const [busca] = useSearchParams()
   const area = AREAS.find((a) => a.id === id)
   if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
   if (area.id === 'loja') return <Loja />
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'ti') return <Chamados />
 
-  const pai = area.pai ? AREAS.find((a) => a.id === area.pai) : undefined
+  // Por qual área a pessoa chegou (Financeiro ou Diretoria); senão, a primeira que ela vê
+  const de = busca.get('de')
+  const paiId = area.pais?.find((p) => p === de && nivel(p) !== 'sem_acesso') ?? area.pais?.find((p) => nivel(p) !== 'sem_acesso')
+  const pai = paiId ? AREAS.find((a) => a.id === paiId) : undefined
   const filhos = filhosDe(area.id).filter((f) => nivel(f.id) !== 'sem_acesso')
 
   return (
@@ -29,7 +33,7 @@ export default function Area() {
           <h2 className="grupo-titulo">Aplicações do {area.nome}</h2>
           <div className="grade">
             {filhos.map((f) => (
-              <Link key={f.id} to={`/area/${f.id}`} className="cartao cartao-link">
+              <Link key={f.id} to={`/area/${f.id}?de=${area.id}`} className="cartao cartao-link">
                 <span className="icone">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={f.icone} /></svg>
                 </span>
