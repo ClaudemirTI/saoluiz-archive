@@ -30,11 +30,19 @@ export default function Layout() {
           {GRUPOS.filter((g) => visiveis.some((a) => a.grupo === g)).map((g) => (
             <div key={g} className="menu-grupo">
               <span className="menu-grupo-titulo">{g}</span>
-              {visiveis.filter((a) => a.grupo === g).map((a) => (
-                <NavLink key={a.id} to={`/area/${a.id}`} className={classe}>
-                  <Icone d={a.icone} />{a.nome}
-                  {!a.pronta && <span className="selo">em breve</span>}
-                </NavLink>
+              {visiveis.filter((a) => a.grupo === g && !(a.pai && visiveis.some((p) => p.id === a.pai))).map((a) => (
+                <div key={a.id} className="menu-bloco">
+                  <NavLink to={`/area/${a.id}`} className={classe}>
+                    <Icone d={a.icone} />{a.nome}
+                    {!a.pronta && <span className="selo">em breve</span>}
+                  </NavLink>
+                  {visiveis.filter((f) => f.pai === a.id).map((f) => (
+                    <NavLink key={f.id} to={`/area/${f.id}`} className={({ isActive }) => `menu-sub${isActive ? ' ativo' : ''}`}>
+                      <span className="menu-sub-ponto" aria-hidden="true" />{f.nome}
+                      {!f.pronta && <span className="selo">em breve</span>}
+                    </NavLink>
+                  ))}
+                </div>
               ))}
             </div>
           ))}

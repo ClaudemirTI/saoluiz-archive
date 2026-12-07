@@ -7,6 +7,7 @@ export interface Area {
   previsto: string[]   // o que a área vai ter
   icone: string        // desenho do ícone (SVG path)
   pronta: boolean
+  pai?: string         // app que fica dentro de outra área (ex.: Abastecimento 2.0 dentro do Financeiro)
 }
 
 export const AREAS: Area[] = [
@@ -50,6 +51,7 @@ export const AREAS: Area[] = [
     id: 'abastecimento',
     nome: 'Abastecimento 2.0',
     grupo: 'Administrativo',
+    pai: 'financeiro',
     resumo: 'Diesel S10 e S500 da frota',
     previsto: ['Saldo dos tanques S10 e S500', 'Lançamento de abastecimento pela filial', 'Consumo por veículo (km/L) e alertas', 'Conferência do tanque pela régua'],
     icone: 'M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17M3 22h12M6 8h6M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3',
@@ -103,3 +105,6 @@ export const AREAS: Area[] = [
 ]
 
 export const GRUPOS = ['Operação', 'Administrativo'] as const
+
+// Apps que ficam dentro de uma área
+export const filhosDe = (id: string) => AREAS.filter((a) => a.pai === id)

@@ -216,6 +216,16 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
 .menu-item .selo { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--apagado); border: 1px solid var(--borda-2); padding: 2px 8px; border-radius: 999px; }
 .menu-grupo { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
 .menu-grupo-titulo { padding: 0 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--apagado); }
+.menu-bloco { display: flex; flex-direction: column; gap: 2px; }
+.menu-sub {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px 0 44px; border-radius: 6px;
+  color: var(--texto-2); font-weight: 600; font-size: 13px;
+}
+.menu-sub:hover { color: var(--texto); background: var(--cartao-2); text-decoration: none; }
+.menu-sub.ativo { background: var(--cartao-3); color: var(--texto); font-weight: 700; }
+.menu-sub-ponto { flex: none; width: 6px; height: 6px; border-radius: 3px; background: var(--borda-2); }
+.menu-sub.ativo .menu-sub-ponto { background: var(--acento); }
+.menu-sub .selo { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--apagado); border: 1px solid var(--borda-2); padding: 1px 6px; border-radius: 999px; }
 .menu-separador { height: 1px; background: var(--borda); margin: 8px 0; }
 .usuario-box { margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: var(--cartao-2); }
 .avatar { flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--acento); color: var(--sobre-acento); display: flex; align-items: center; justify-content: center; font-weight: 800; }
@@ -311,6 +321,7 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .acessos-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--cartao); }
 .acessos-linha + .acessos-linha { border-top: 1px solid var(--borda); }
 .acessos-app { display: flex; flex-direction: column; font-weight: 700; font-size: 14px; }
+.acessos-app.sub { padding-left: 16px; }
 .acessos-app small { font-weight: 600; font-size: 12px; color: var(--apagado); }
 .nivel-opcoes { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 8px; background: var(--cartao-2); }
 .nivel-btn { height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--texto-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

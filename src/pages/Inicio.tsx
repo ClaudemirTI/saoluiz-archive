@@ -37,7 +37,7 @@ export default function Inicio() {
         <section key={g} className="grupo-areas" aria-label={g}>
           <h2 className="grupo-titulo">{g}</h2>
           <div className="grade">
-            {visiveis.filter((a) => a.grupo === g).map((a) => (
+            {visiveis.filter((a) => a.grupo === g && !(a.pai && visiveis.some((p) => p.id === a.pai))).map((a) => (
               <Link key={a.id} to={`/area/${a.id}`} className="cartao cartao-link">
                 <span className="icone">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={a.icone} /></svg>
@@ -45,6 +45,9 @@ export default function Inicio() {
                 <div>
                   <h3>{a.nome}</h3>
                   <p>{a.resumo}</p>
+                  {visiveis.some((f) => f.pai === a.id) && (
+                    <p style={{ marginTop: 6 }}>Inclui: {visiveis.filter((f) => f.pai === a.id).map((f) => f.nome).join(', ')}</p>
+                  )}
                 </div>
                 <span className={`estado${a.pronta ? '' : ' apagado'}`}>{a.pronta ? 'Abrir →' : 'Em construção'}</span>
               </Link>

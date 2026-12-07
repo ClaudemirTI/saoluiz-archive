@@ -102,7 +102,7 @@ export default function AcessosEditor({ usuario, filiais, modo, souEu, onSalvo, 
         <div className="acessos-tabela" role="group" aria-label="Acesso por aplicação">
           {AREAS.map((a) => (
             <div key={a.id} className="acessos-linha">
-              <span className="acessos-app">{a.nome}<small>{a.grupo}</small></span>
+              <span className={`acessos-app${a.pai ? ' sub' : ''}`}>{a.pai ? '↳ ' : ''}{a.nome}<small>{a.pai ? `dentro de ${AREAS.find((p) => p.id === a.pai)?.nome}` : a.grupo}</small></span>
               <div className="nivel-opcoes" role="radiogroup" aria-label={`Acesso a ${a.nome}`}>
                 {NIVEIS.map((n) => (
                   <button
