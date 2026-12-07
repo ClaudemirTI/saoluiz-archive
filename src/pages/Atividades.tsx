@@ -23,6 +23,12 @@ const NOME_ACAO: Record<string, string> = {
   alterou_link: 'Alterou o link de uma aplicação',
   abriu_chamado: 'Abriu um chamado de TI',
   atualizou_chamado: 'Atualizou um chamado de TI',
+  cadastrou_veiculo: 'Cadastrou um veículo (frota)',
+  editou_veiculo: 'Editou um veículo (frota)',
+  excluiu_veiculo: 'Excluiu um veículo (frota)',
+  cadastrou_motorista: 'Cadastrou um motorista (frota)',
+  editou_motorista: 'Editou um motorista (frota)',
+  excluiu_motorista: 'Excluiu um motorista (frota)',
   definiu_senha: 'Criou a senha pelo convite',
 }
 

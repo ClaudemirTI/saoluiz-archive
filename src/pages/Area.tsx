@@ -5,6 +5,7 @@ import { NOME_NIVEL } from '../supabase'
 import Loja from './Loja'
 import Escalas from './Escalas'
 import Chamados from './Chamados'
+import Frota from './Frota'
 
 export default function Area() {
   const { id } = useParams()
@@ -15,6 +16,7 @@ export default function Area() {
   if (area.id === 'loja') return <Loja />
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'ti') return <Chamados />
+  if (area.id === 'abastecimento') return <Frota />
 
   // Por qual área a pessoa chegou (Financeiro ou Diretoria); senão, a primeira que ela vê
   const de = busca.get('de')
