@@ -2,12 +2,18 @@ import { Navigate, useParams } from 'react-router-dom'
 import { AREAS } from '../areas'
 import { useAuth } from '../auth'
 import { NOME_NIVEL } from '../supabase'
+import Loja from './Loja'
+import Escalas from './Escalas'
+import Chamados from './Chamados'
 
 export default function Area() {
   const { id } = useParams()
   const { nivel } = useAuth()
   const area = AREAS.find((a) => a.id === id)
   if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
+  if (area.id === 'loja') return <Loja />
+  if (area.id === 'escalas') return <Escalas />
+  if (area.id === 'ti') return <Chamados />
 
   return (
     <>

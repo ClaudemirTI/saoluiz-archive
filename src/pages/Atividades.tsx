@@ -20,6 +20,9 @@ const NOME_ACAO: Record<string, string> = {
   alterou_filial: 'Alterou uma filial',
   adicionou_usuario: 'Adicionou um usuário',
   alterou_acessos: 'Alterou acessos de um usuário',
+  alterou_link: 'Alterou o link de uma aplicação',
+  abriu_chamado: 'Abriu um chamado de TI',
+  atualizou_chamado: 'Atualizou um chamado de TI',
   definiu_senha: 'Criou a senha pelo convite',
 }
 

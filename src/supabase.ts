@@ -11,7 +11,7 @@ export const supabase = createClient(url || 'https://configurar.supabase.co', ch
   auth: { persistSession: true, autoRefreshToken: true },
 })
 
-export type Papel = 'master' | 'diretor' | 'gestor' | 'financeiro' | 'comprador' | 'lider_hort' | 'conferente'
+export type Papel = 'master' | 'diretor' | 'gestor' | 'financeiro' | 'gerente_loja' | 'rh' | 'dp' | 'ti' | 'comprador' | 'lider_hort' | 'conferente'
 export type Nivel = 'sem_acesso' | 'ver' | 'lancar' | 'gerenciar'
 export type Status = 'pendente' | 'ativo' | 'bloqueado'
 
@@ -32,6 +32,10 @@ export const NOME_PAPEL: Record<Papel, string> = {
   diretor: 'Diretor',
   gestor: 'Gestor',
   financeiro: 'Financeiro',
+  gerente_loja: 'Gerente de loja',
+  rh: 'Recursos Humanos',
+  dp: 'Departamento Pessoal',
+  ti: 'TI',
   comprador: 'Comprador',
   lider_hort: 'Líder de HORT',
   conferente: 'Conferente',

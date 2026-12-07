@@ -166,6 +166,11 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
 .form { display: flex; flex-direction: column; gap: 16px; }
 .campo { display: flex; flex-direction: column; gap: 6px; }
 .campo label { font-size: 13px; font-weight: 700; color: var(--texto-2); }
+.campo textarea {
+  border-radius: 8px; border: 1px solid var(--borda-2); background: var(--cartao); color: var(--texto);
+  font: inherit; font-size: 16px; padding: 12px 14px; resize: vertical; min-height: 96px;
+}
+.campo textarea:focus { outline: 2px solid var(--acento); outline-offset: 1px; border-color: transparent; }
 .campo input, .campo select {
   height: 50px; border-radius: 8px; border: 1px solid var(--borda-2);
   background: var(--cartao); color: var(--texto); font: inherit; font-size: 16px; padding: 0 14px;
@@ -334,3 +339,22 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .tema-opcao small { color: var(--apagado); font-size: 13px; }
 
 .carregando { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--apagado); }
+
+/* ---------- Chamados ---------- */
+.linha-clicavel { cursor: pointer; }
+.linha-clicavel:hover td { background: var(--cartao-2); }
+.link-linha { background: none; border: 0; padding: 0; color: var(--texto); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.link-linha:hover { color: var(--acento-texto); }
+.etiqueta.prio-baixa { background: var(--cartao-3); color: var(--texto-2); }
+.etiqueta.prio-media { background: var(--cartao-3); color: var(--texto); }
+.etiqueta.prio-alta { background: var(--acento-suave); color: var(--acento-texto); }
+.etiqueta.prio-urgente { background: var(--alerta-fundo); color: var(--alerta-texto); }
+.etiqueta.st-aberto { background: var(--acento-suave); color: var(--acento-texto); }
+.etiqueta.st-em_andamento { background: var(--cartao-3); color: var(--texto); }
+.etiqueta.st-aguardando { background: var(--alerta-fundo); color: var(--alerta-texto); }
+.etiqueta.st-resolvido, .etiqueta.st-cancelado { background: var(--cartao-2); color: var(--apagado); }
+.chamado-detalhe { gap: 16px; }
+.conversa { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: var(--fundo-2); border: 1px solid var(--borda); max-height: 420px; overflow-y: auto; }
+.msg { display: flex; flex-direction: column; gap: 4px; max-width: 80%; padding: 10px 12px; border-radius: 8px; background: var(--cartao-2); font-size: 14px; }
+.msg.minha { align-self: flex-end; background: var(--acento-suave); }
+.msg small { font-size: 11px; color: var(--apagado); }
