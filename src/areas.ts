@@ -1,0 +1,69 @@
+// Áreas do portal. Para criar uma área nova, basta acrescentar aqui.
+export interface Area {
+  id: string
+  nome: string
+  grupo: 'Operação' | 'Administrativo'
+  resumo: string
+  previsto: string[]   // o que a área vai ter
+  icone: string        // desenho do ícone (SVG path)
+  pronta: boolean
+}
+
+export const AREAS: Area[] = [
+  {
+    id: 'hortifruti',
+    nome: 'Hortifruti',
+    grupo: 'Operação',
+    resumo: 'Estoque, perda e compra do dia',
+    previsto: ['Fechamento do dia pelos líderes (estoque e perda por tipo)', 'Painel do comprador com sugestão de compra', 'Perda por filial e por motivo'],
+    icone: 'M11 20A7 7 0 0 1 4 13c0-5 4-9 16-9 0 12-4 16-9 16zM4 20c3-6 7-9 11-11',
+    pronta: false,
+  },
+  {
+    id: 'recebimento',
+    nome: 'Recebimento',
+    grupo: 'Operação',
+    resumo: 'Conferência de NF no coletor',
+    previsto: ['Leitura da chave da NF e dos produtos no coletor', 'Divergências na hora (faltou, sobrou, fora da nota)', 'Entrada automática no estoque do Hortifruti'],
+    icone: 'M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14',
+    pronta: false,
+  },
+  {
+    id: 'financeiro',
+    nome: 'Financeiro',
+    grupo: 'Administrativo',
+    resumo: 'Contas a pagar, a receber e caixa',
+    previsto: ['Contas a pagar e a receber por filial', 'Fluxo de caixa e vencimentos da semana', 'Conferência de fechamento de caixa das lojas'],
+    icone: 'M12 2v20M17 6.5c0-1.9-2.2-3.5-5-3.5S7 4.6 7 6.5 9.2 10 12 10s5 1.6 5 3.5-2.2 3.5-5 3.5-5-1.6-5-3.5',
+    pronta: false,
+  },
+  {
+    id: 'rh',
+    nome: 'Recursos Humanos',
+    grupo: 'Administrativo',
+    resumo: 'Vagas, treinamentos e desenvolvimento',
+    previsto: ['Vagas abertas e candidatos', 'Treinamentos e integração de novos colaboradores', 'Avaliações e feedbacks'],
+    icone: 'M16 19c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19c0-1.9-1.3-3.5-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
+    pronta: false,
+  },
+  {
+    id: 'dp',
+    nome: 'Departamento Pessoal',
+    grupo: 'Administrativo',
+    resumo: 'Escala, ponto, férias e folha',
+    previsto: ['Escala de folgas e postos por filial', 'Ponto e banco de horas', 'Férias, afastamentos e documentos'],
+    icone: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4M8 14h3M8 17h6',
+    pronta: false,
+  },
+  {
+    id: 'diretoria',
+    nome: 'Diretoria',
+    grupo: 'Administrativo',
+    resumo: 'Indicadores de todas as lojas',
+    previsto: ['Resumo do dia: vendas, perdas e compras', 'Comparativo entre filiais', 'Alertas que pedem decisão'],
+    icone: 'M3 3v18h18M7 15l4-4 3 3 6-6',
+    pronta: false,
+  },
+]
+
+export const GRUPOS = ['Operação', 'Administrativo'] as const

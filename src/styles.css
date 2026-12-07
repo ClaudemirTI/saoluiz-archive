@@ -209,6 +209,8 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
 .menu-item.ativo { background: var(--cartao-3); color: var(--texto); font-weight: 700; }
 .menu-item.ativo svg { color: var(--acento-texto); }
 .menu-item .selo { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--apagado); border: 1px solid var(--borda-2); padding: 2px 8px; border-radius: 999px; }
+.menu-grupo { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.menu-grupo-titulo { padding: 0 12px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--apagado); }
 .menu-separador { height: 1px; background: var(--borda); margin: 8px 0; }
 .usuario-box { margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: var(--cartao-2); }
 .avatar { flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--acento); color: var(--sobre-acento); display: flex; align-items: center; justify-content: center; font-weight: 800; }
@@ -230,6 +232,11 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
 .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 14px; color: var(--texto); }
 .cartao h3 { font-size: 18px; }
 .cartao p { margin: 0; font-size: 14px; color: var(--apagado); }
+.grupo-areas { display: flex; flex-direction: column; gap: 14px; }
+.grupo-titulo { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--apagado); font-family: Manrope, sans-serif; }
+.cartao-link { transition: border-color 0.15s; }
+.cartao-link:hover { border-color: var(--acento); text-decoration: none; }
+.lista-prevista { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--texto-2); font-size: 14px; line-height: 1.5; }
 .icone { width: 48px; height: 48px; border-radius: 6px; background: var(--cartao-3); display: flex; align-items: center; justify-content: center; color: var(--acento-texto); }
 .estado { font-size: 13px; font-weight: 700; color: var(--acento-texto); }
 .estado.apagado { color: var(--apagado); }

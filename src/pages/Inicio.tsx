@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { AREAS, GRUPOS } from '../areas'
 
 function saudacao() {
   const h = new Date().getHours()
@@ -24,38 +26,25 @@ export default function Inicio() {
         </h1>
       </header>
 
-      <section className="grade" aria-label="Aplicações">
-        <div className="cartao">
-          <span className="icone">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 4 13c0-5 4-9 16-9 0 12-4 16-9 16z" /><path d="M4 20c3-6 7-9 11-11" /></svg>
-          </span>
-          <div>
-            <h3>Hortifruti</h3>
-            <p>Estoque, perda e compra do dia</p>
+      {GRUPOS.map((g) => (
+        <section key={g} className="grupo-areas" aria-label={g}>
+          <h2 className="grupo-titulo">{g}</h2>
+          <div className="grade">
+            {AREAS.filter((a) => a.grupo === g).map((a) => (
+              <Link key={a.id} to={`/area/${a.id}`} className="cartao cartao-link">
+                <span className="icone">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={a.icone} /></svg>
+                </span>
+                <div>
+                  <h3>{a.nome}</h3>
+                  <p>{a.resumo}</p>
+                </div>
+                <span className={`estado${a.pronta ? '' : ' apagado'}`}>{a.pronta ? 'Abrir →' : 'Em construção'}</span>
+              </Link>
+            ))}
           </div>
-          <span className="estado">Em construção</span>
-        </div>
-        <div className="cartao">
-          <span className="icone">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14" /></svg>
-          </span>
-          <div>
-            <h3>Recebimento</h3>
-            <p>Conferência de NF no coletor</p>
-          </div>
-          <span className="estado">Em construção</span>
-        </div>
-        <div className="cartao">
-          <span className="icone" style={{ color: 'var(--apagado)' }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-          </span>
-          <div>
-            <h3>Escala</h3>
-            <p>Folgas e postos por filial</p>
-          </div>
-          <span className="estado apagado">Em breve</span>
-        </div>
-      </section>
+        </section>
+      ))}
     </>
   )
 }

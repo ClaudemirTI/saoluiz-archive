@@ -11,6 +11,7 @@ import Atividades from './pages/Atividades'
 import Filiais from './pages/Filiais'
 import Temas from './pages/Temas'
 import DefinirSenha from './pages/DefinirSenha'
+import Area from './pages/Area'
 
 function Protegida({ children, soMaster = false }: { children: ReactNode; soMaster?: boolean }) {
   const { usuario, carregando } = useAuth()
@@ -33,6 +34,7 @@ export default function App() {
       <Route path="/definir-senha" element={<DefinirSenha />} />
       <Route element={<Protegida><Layout /></Protegida>}>
         <Route index element={<Inicio />} />
+        <Route path="area/:id" element={<Area />} />
         <Route path="config" element={<Configuracoes />}>
           <Route index element={<ConfigInicio />} />
           <Route path="usuarios" element={<Protegida soMaster><Usuarios /></Protegida>} />
