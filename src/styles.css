@@ -379,3 +379,56 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .barra.fina { height: 6px; }
 .checkbox { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; height: 50px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- Menu no celular ---------- */
+.menu-corpo { display: flex; flex-direction: column; gap: 28px; flex: 1; }
+.menu-botao {
+  display: none; width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--borda-2);
+  background: var(--cartao-2); color: var(--texto); align-items: center; justify-content: center; cursor: pointer;
+}
+
+/* ---------- Carrinho de lançamento ---------- */
+.carrinho-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.carrinho-painel { position: sticky; top: 16px; }
+.carrinho-flutuante { display: none; }
+.catalogo { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; max-height: 68vh; overflow-y: auto; padding: 2px; }
+.modal-fundo { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
+.modal-caixa { width: min(420px, 100%); max-height: 92vh; overflow-y: auto; }
+
+@media (max-width: 900px) {
+  .carrinho-layout { grid-template-columns: 1fr; }
+  .carrinho-painel { position: static; }
+  .catalogo { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .carrinho-flutuante {
+    display: flex; position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 45; height: 52px; border-radius: 26px;
+    align-items: center; justify-content: center; background: var(--acento); color: var(--sobre-acento);
+    font-weight: 800; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  }
+  .carrinho-flutuante:hover { text-decoration: none; }
+}
+
+@media (max-width: 800px) {
+  .portal { flex-direction: column; flex-wrap: nowrap; }
+  .menu {
+    flex: none; position: sticky; top: 0; z-index: 50; padding: 10px 14px; gap: 0;
+    border-right: 0; border-bottom: 1px solid var(--borda);
+  }
+  .menu-botao { display: inline-flex; }
+  .menu-corpo { display: none; }
+  .menu.aberto .menu-corpo { display: flex; max-height: calc(100vh - 66px); overflow-y: auto; padding: 14px 0 8px; gap: 18px; }
+  .menu-item { height: 48px; font-size: 15px; }
+  .menu-sub { height: 44px; font-size: 14px; }
+  .conteudo { padding: 16px 14px 96px; gap: 18px; }
+  .cabecalho h1 { font-size: 26px; }
+  .cabecalho h2 { font-size: 19px; }
+  .abas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .abas::-webkit-scrollbar { display: none; }
+  .aba { flex: none; }
+  .cartao { padding: 14px; gap: 10px; }
+  .grade { gap: 10px; }
+  .kpi-valor { font-size: 24px; }
+  th, td { padding: 10px 10px; }
+  .modal-fundo { align-items: flex-end; padding: 0; }
+  .modal-caixa { width: 100%; border-radius: 16px 16px 0 0; padding-bottom: 24px; }
+  .campo input, .campo select { font-size: 16px; }
+}

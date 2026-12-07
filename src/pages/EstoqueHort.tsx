@@ -4,7 +4,9 @@ import { supabase, NOME_NIVEL } from '../supabase'
 import { useAuth } from '../auth'
 import { AREAS } from '../areas'
 import { FiguraProduto } from '../hort/figuras'
-import { EnvioDia, PedidosFiliais } from '../hort/Pedidos'
+import { PedidosFiliais } from '../hort/Pedidos'
+import { Lancar, type Modo } from '../hort/Lancar'
+import { Lancamentos } from '../hort/Lancamentos'
 
 import { UNIDADE, NOME_UNIDADE, MOTIVO, kg, brl, qtd, dataBR, hojeISO, diasAtras, nomeProduto, casa, numero } from '../hort/comum'
 import type { Filial, Saldo, Produto, Estoque, LinhaPainel, Perda } from '../hort/comum'
@@ -122,18 +124,24 @@ export default function EstoqueHort() {
 
 // ---------- Dentro de uma filial ----------
 const ABAS = [
+  { id: 'lancar', nome: 'Lançar' },
+  { id: 'lancamentos', nome: 'Lançamentos' },
   { id: 'painel', nome: 'Painel' },
-  { id: 'envio', nome: 'Envio do dia' },
   { id: 'produtos', nome: 'Produtos' },
-  { id: 'estoque', nome: 'Lançamento de Estoque' },
-  { id: 'perdas', nome: 'Lançamento de Perdas' },
 ] as const
+// endereços antigos (avisos já enviados) continuam funcionando
+const ANTIGAS: Record<string, { aba: string; modo?: Modo }> = {
+  envio: { aba: 'lancamentos' }, estoque: { aba: 'lancar', modo: 'estoque' }, perdas: { aba: 'lancar', modo: 'perda' },
+}
 type Aba = (typeof ABAS)[number]['id']
 
 function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; voltar: () => void }) {
   const { nivel } = useAuth()
   const [busca, setBusca] = useSearchParams()
-  const aba = (ABAS.find((a) => a.id === busca.get('aba'))?.id ?? 'painel') as Aba
+  const pedida = busca.get('aba') ?? ''
+  const antiga = ANTIGAS[pedida]
+  const aba = (ABAS.find((a) => a.id === (antiga?.aba ?? pedida))?.id ?? 'lancar') as Aba
+  const modoPedido = (busca.get('modo') as Modo | null) ?? antiga?.modo
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [estoque, setEstoque] = useState<Record<number, Estoque>>({})
   const meuNivel = nivel('estoque_hort')
@@ -176,10 +184,9 @@ function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; vol
       </nav>
 
       {aba === 'painel' && <Painel filial={filial} produtos={produtos} estoque={estoque} />}
-      {aba === 'envio' && <EnvioDia filial={filial} produtos={produtos} estoque={estoque} podeLancar={podeLancar} irPara={(a) => irPara(a)} recarregar={carregar} />}
+      {aba === 'lancar' && <Lancar filial={filial} produtos={produtos} estoque={estoque} podeLancar={podeLancar} recarregar={carregar} modoInicial={modoPedido} verLancamentos={() => irPara('lancamentos')} />}
+      {aba === 'lancamentos' && <Lancamentos filial={filial} produtos={produtos} podeLancar={podeLancar} gerenciar={gerenciar} recarregar={carregar} />}
       {aba === 'produtos' && <Produtos produtos={produtos} estoque={estoque} gerenciar={gerenciar} recarregar={carregar} />}
-      {aba === 'estoque' && <LancEstoque filial={filial} produtos={produtos} podeLancar={podeLancar} recarregar={carregar} irProdutos={() => irPara('produtos')} />}
-      {aba === 'perdas' && <LancPerdas filial={filial} produtos={produtos} podeLancar={podeLancar} gerenciar={gerenciar} recarregar={carregar} />}
     </>
   )
 }
@@ -442,217 +449,6 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
               )
             })}
             {lista.length === 0 && <tr><td colSpan={gerenciar ? 10 : 9} className="vazio">{produtos.length === 0 ? 'Nenhum produto cadastrado ainda.' : 'Nenhum produto encontrado.'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
-  )
-}
-
-// ---------- Lançamento de Estoque (fechamento / contagem) ----------
-function LancEstoque({ filial, produtos, podeLancar, recarregar, irProdutos }: { filial: Filial; produtos: Produto[]; podeLancar: boolean; recarregar: () => void; irProdutos: () => void }) {
-  const { usuario } = useAuth()
-  const [data, setData] = useState(hojeISO())
-  const [valores, setValores] = useState<Record<number, string>>({})
-  const [existentes, setExistentes] = useState<Record<number, number>>({})
-  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
-  const [salvando, setSalvando] = useState(false)
-  const [filtro, setFiltro] = useState('')
-  const ativos = produtos.filter((p) => p.ativo)
-  const visiveis = ativos.filter((p) => casa(p, filtro))
-
-  async function carregar() {
-    const { data: linhas } = await supabase.from('hort_contagens').select('produto_id, quantidade').eq('filial_id', filial.id).eq('data', data)
-    const ex = Object.fromEntries(((linhas as { produto_id: number; quantidade: number }[]) ?? []).map((l) => [l.produto_id, Number(l.quantidade)]))
-    setExistentes(ex)
-    setValores(Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, String(v).replace('.', ',')])))
-  }
-  useEffect(() => { carregar(); setMsg(null) }, [filial.id, data])
-
-  async function salvar(e: FormEvent) {
-    e.preventDefault()
-    if (!usuario) return
-    setMsg(null)
-    const gravar: { filial_id: number; data: string; produto_id: number; quantidade: number; lancado_por: string }[] = []
-    const apagar: number[] = []
-    for (const p of ativos) {
-      const t = (valores[p.id] ?? '').trim()
-      if (t === '') { if (p.id in existentes) apagar.push(p.id); continue }
-      const v = numero(t)
-      if (Number.isNaN(v) || v < 0) { setMsg({ tipo: 'erro', texto: `Quantidade inválida em ${nomeProduto(p)}.` }); return }
-      if (existentes[p.id] !== v) gravar.push({ filial_id: filial.id, data, produto_id: p.id, quantidade: v, lancado_por: usuario.id })
-    }
-    if (gravar.length === 0 && apagar.length === 0) { setMsg({ tipo: 'ok', texto: 'Nada mudou.' }); return }
-    setSalvando(true)
-    const r1 = gravar.length ? await supabase.from('hort_contagens').upsert(gravar, { onConflict: 'filial_id,data,produto_id' }) : { error: null }
-    const r2 = apagar.length ? await supabase.from('hort_contagens').delete().eq('filial_id', filial.id).eq('data', data).in('produto_id', apagar) : { error: null }
-    setSalvando(false)
-    if (r1.error || r2.error) { setMsg({ tipo: 'erro', texto: 'Não foi possível salvar. Só quem lançou (no mesmo dia) ou quem gerencia pode corrigir uma contagem.' }); return }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: 'lancou_estoque_hort', p_filial_id: filial.id, p_detalhes: { data, itens: gravar.length, removidos: apagar.length } })
-    setMsg({ tipo: 'ok', texto: `Fechamento de ${dataBR(data)} salvo: ${gravar.length} item(ns) gravado(s)${apagar.length ? `, ${apagar.length} removido(s)` : ''}.` })
-    carregar()
-    recarregar()
-  }
-
-  if (ativos.length === 0) return (
-    <div className="aviso aviso-ok">Nenhum produto cadastrado ainda. <button type="button" className="botao-sec" onClick={irProdutos} style={{ marginLeft: 8 }}>Ir para Produtos</button></div>
-  )
-
-  return (
-    <form className="cartao form" onSubmit={salvar} noValidate>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div><h3>Fechamento do estoque</h3><p>Conte o que sobrou no fim do dia. Deixe em branco o que não foi contado.</p></div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div className="campo"><label htmlFor="c-busca">Buscar</label>
-            <input id="c-busca" placeholder="Nome ou código…" value={filtro} onChange={(e) => setFiltro(e.target.value)} /></div>
-          <div className="campo curto"><label htmlFor="c-data">Data</label>
-            <input id="c-data" type="date" value={data} max={hojeISO()} onChange={(e) => setData(e.target.value)} /></div>
-        </div>
-      </div>
-      <p className="kpi-nota">{Object.keys(valores).filter((k) => (valores[Number(k)] ?? '').trim() !== '').length} de {ativos.length} produtos preenchidos. A busca só filtra a lista; o que já foi digitado continua guardado.</p>
-      <section aria-label="Produtos para contar" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
-        {visiveis.map((p) => {
-          const v = (valores[p.id] ?? '').trim()
-          return (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12, background: 'var(--cartao)', border: `1px solid ${v ? 'var(--acento)' : 'var(--borda)'}` }}>
-              <FiguraProduto nome={p.nome} foto={p.foto_url} tamanho={64} />
-              <div style={{ display: 'grid', gap: 6, minWidth: 0, flex: 1 }}>
-                <label htmlFor={`q-${p.id}`} style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.2 }}>{nomeProduto(p)}</label>
-                <span className="kpi-nota">cód. {p.codigo_interno ?? '—'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input id={`q-${p.id}`} inputMode="decimal" disabled={!podeLancar} value={valores[p.id] ?? ''} placeholder="—"
-                    onChange={(e) => setValores({ ...valores, [p.id]: e.target.value })}
-                    style={{ width: 110, height: 40, padding: '0 10px', borderRadius: 6, border: '1px solid var(--borda-2)', background: 'var(--cartao-2)', color: 'var(--texto)', font: 'inherit', fontSize: 16 }} />
-                  <span className="kpi-nota">{UNIDADE[p.unidade]}</span>
-                </div>
-              </div>
-            </div>
-          )
-        })}
-        {visiveis.length === 0 && <p className="kpi-nota">Nenhum produto encontrado.</p>}
-      </section>
-      {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
-      {podeLancar ? <div><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar fechamento'}</button></div>
-        : <p className="kpi-nota">Seu acesso é só de visualização.</p>}
-    </form>
-  )
-}
-
-// ---------- Lançamento de Perdas ----------
-function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { filial: Filial; produtos: Produto[]; podeLancar: boolean; gerenciar: boolean; recarregar: () => void }) {
-  const { usuario } = useAuth()
-  const [lista, setLista] = useState<Perda[]>([])
-  const [form, setForm] = useState({ data: hojeISO(), produto_id: '', quantidade: '', motivo: 'estragado', observacao: '' })
-  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
-  const [busca, setBusca] = useState('')
-  const porId = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])), [produtos])
-  const ativos = produtos.filter((p) => p.ativo)
-  const opcoes = ativos.filter((p) => casa(p, busca) || String(p.id) === form.produto_id)
-  function buscar(t: string) {
-    setBusca(t)
-    const exato = ativos.find((p) => p.codigo_interno === t.trim() || (p.codigos_extra ?? []).includes(t.trim()))
-    if (exato) setForm((f) => ({ ...f, produto_id: String(exato.id) }))
-  }
-  const unidade = porId[Number(form.produto_id)]?.unidade ?? 'kg'
-
-  async function carregar() {
-    const { data } = await supabase.from('hort_perdas').select('*').eq('filial_id', filial.id).gte('data', diasAtras(30)).order('data', { ascending: false }).order('lancado_em', { ascending: false })
-    setLista((data as Perda[]) ?? [])
-  }
-  useEffect(() => { carregar() }, [filial.id])
-
-  async function lancar(e: FormEvent) {
-    e.preventDefault()
-    if (!usuario) return
-    setMsg(null)
-    const q = numero(form.quantidade)
-    if (!form.produto_id) { setMsg({ tipo: 'erro', texto: 'Escolha o produto.' }); return }
-    if (Number.isNaN(q) || q <= 0) { setMsg({ tipo: 'erro', texto: 'Informe a quantidade perdida.' }); return }
-    const { error } = await supabase.from('hort_perdas').insert({
-      filial_id: filial.id, data: form.data, produto_id: Number(form.produto_id), quantidade: q, motivo: form.motivo,
-      observacao: form.observacao.trim() || null, lancado_por: usuario.id,
-    })
-    if (error) { setMsg({ tipo: 'erro', texto: 'Não foi possível lançar a perda.' }); return }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: 'lancou_perda_hort', p_filial_id: filial.id, p_detalhes: { produto: nomeProduto(porId[Number(form.produto_id)]), quantidade: q, motivo: form.motivo } })
-    setMsg({ tipo: 'ok', texto: `Perda lançada: ${qtd(q, unidade)} de ${nomeProduto(porId[Number(form.produto_id)])}.` })
-    setForm({ ...form, produto_id: '', quantidade: '', observacao: '' })
-    setBusca('')
-    carregar()
-    recarregar()
-  }
-
-  async function excluir(p: Perda) {
-    if (!window.confirm(`Excluir a perda de ${qtd(Number(p.quantidade), porId[p.produto_id]?.unidade ?? 'kg')} de ${nomeProduto(porId[p.produto_id])}?`)) return
-    const { error } = await supabase.from('hort_perdas').delete().eq('id', p.id)
-    if (error) { setMsg({ tipo: 'erro', texto: 'Não foi possível excluir.' }); return }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: 'excluiu_perda_hort', p_filial_id: filial.id, p_detalhes: { produto: nomeProduto(porId[p.produto_id]), quantidade: p.quantidade, data: p.data } })
-    carregar()
-    recarregar()
-  }
-
-  const hoje = hojeISO()
-  const podeExcluir = (p: Perda) => gerenciar || (podeLancar && p.lancado_por === usuario?.id && p.lancado_em.slice(0, 10) === hoje)
-  const total = lista.reduce((s, p) => s + Number(p.quantidade) * Number(p.custo_unit ?? 0), 0)
-
-  return (
-    <>
-      {podeLancar && (
-        ativos.length === 0 ? <div className="aviso aviso-ok">Cadastre os produtos primeiro, na aba Produtos.</div> : (
-          <form className="cartao form" onSubmit={lancar} noValidate>
-            <h3>Nova perda</h3>
-            <div className="form-linha">
-              <div className="campo curto"><label htmlFor="pd-data">Data</label>
-                <input id="pd-data" type="date" value={form.data} max={hoje} onChange={(e) => setForm({ ...form, data: e.target.value })} /></div>
-              <div className="campo curto"><label htmlFor="pd-busca">Código ou nome</label>
-                <input id="pd-busca" placeholder="Ex.: 604 ou tomate" value={busca} onChange={(e) => buscar(e.target.value)} /></div>
-              <div className="campo"><label htmlFor="pd-prod">Produto</label>
-                <select id="pd-prod" value={form.produto_id} onChange={(e) => setForm({ ...form, produto_id: e.target.value })}>
-                  <option value="">{opcoes.length ? `Escolha… (${opcoes.length})` : 'Nenhum encontrado'}</option>
-                  {opcoes.map((p) => <option key={p.id} value={p.id}>{p.codigo_interno ? `${p.codigo_interno} · ` : ''}{nomeProduto(p)}</option>)}
-                </select></div>
-              <div className="campo curto"><label htmlFor="pd-qtd">Quantidade ({UNIDADE[unidade]})</label>
-                <input id="pd-qtd" inputMode="decimal" value={form.quantidade} onChange={(e) => setForm({ ...form, quantidade: e.target.value })} /></div>
-              <div className="campo curto"><label htmlFor="pd-mot">Motivo</label>
-                <select id="pd-mot" value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })}>
-                  {Object.entries(MOTIVO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select></div>
-            </div>
-            {form.produto_id && porId[Number(form.produto_id)] && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, borderRadius: 12, background: 'var(--cartao-2)' }}>
-                <FiguraProduto nome={porId[Number(form.produto_id)].nome} foto={porId[Number(form.produto_id)].foto_url} tamanho={80} />
-                <div style={{ display: 'grid', gap: 4 }}>
-                  <span className="kpi-rotulo">Confira o produto</span>
-                  <strong style={{ fontSize: 18 }}>{nomeProduto(porId[Number(form.produto_id)])}</strong>
-                  <span className="kpi-nota">cód. {porId[Number(form.produto_id)].codigo_interno ?? '—'} · medida: {UNIDADE[porId[Number(form.produto_id)].unidade]}</span>
-                </div>
-              </div>
-            )}
-            <div className="campo"><label htmlFor="pd-obs">Observação (opcional)</label>
-              <input id="pd-obs" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>
-            {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
-            <div><button className="botao" type="submit">Lançar perda</button></div>
-          </form>
-        )
-      )}
-      {!podeLancar && msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
-
-      <h2 className="grupo-titulo">Últimos 30 dias · {brl(total)}</h2>
-      <div className="tabela-box">
-        <table>
-          <thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Motivo</th><th>Valor</th><th>Observação</th><th></th></tr></thead>
-          <tbody>
-            {lista.map((p) => (
-              <tr key={p.id}>
-                <td>{dataBR(p.data)}</td>
-                <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{porId[p.produto_id] && <FiguraProduto nome={porId[p.produto_id].nome} foto={porId[p.produto_id].foto_url} tamanho={32} />}<strong>{nomeProduto(porId[p.produto_id])}</strong></div></td>
-                <td>{qtd(Number(p.quantidade), porId[p.produto_id]?.unidade ?? 'kg')}</td>
-                <td>{MOTIVO[p.motivo] ?? p.motivo}</td>
-                <td>{brl(Number(p.quantidade) * Number(p.custo_unit ?? 0))}</td>
-                <td style={{ whiteSpace: 'normal' }}>{p.observacao ?? '—'}</td>
-                <td>{podeExcluir(p) && <button className="botao-sec botao-perigo" type="button" onClick={() => excluir(p)}>Excluir</button>}</td>
-              </tr>
-            ))}
-            {lista.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma perda lançada nos últimos 30 dias.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import Marca from './Marca'
 import Sino from './Sino'
 import { useAuth } from '../auth'
@@ -15,14 +16,27 @@ export default function Layout() {
   const { usuario, sair, nivel } = useAuth()
   const visiveis = AREAS.filter((a) => nivel(a.id) !== 'sem_acesso')
   const classe = ({ isActive }: { isActive: boolean }) => `menu-item${isActive ? ' ativo' : ''}`
+  // No celular o menu vira uma barra no topo; o botão abre e fecha a lista
+  const [aberto, setAberto] = useState(false)
+  const local = useLocation()
+  useEffect(() => { setAberto(false) }, [local.pathname, local.search])
 
   return (
     <div className="portal">
-      <aside className="menu">
+      <aside className={`menu${aberto ? ' aberto' : ''}`}>
         <div className="menu-topo">
           <Marca />
-          <Sino />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Sino />
+            <button type="button" className="menu-botao" aria-expanded={aberto} aria-controls="menu-corpo" onClick={() => setAberto(!aberto)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                {aberto ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+              <span className="sr-only">{aberto ? 'Fechar menu' : 'Abrir menu'}</span>
+            </button>
+          </div>
         </div>
+        <div id="menu-corpo" className="menu-corpo">
         <nav aria-label="Menu principal">
           <NavLink to="/" end className={classe}>
             <Icone d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />Início
@@ -59,6 +73,7 @@ export default function Layout() {
           </div>
         </div>
         <button className="sair" type="button" onClick={sair}>Sair</button>
+        </div>
       </aside>
       <main className="conteudo">
         <Outlet />
