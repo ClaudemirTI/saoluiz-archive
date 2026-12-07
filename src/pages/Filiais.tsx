@@ -2,9 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { cnpjValido, limparCnpj, mascaraCnpj } from '../cpf'
 
-interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean }
-type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string }
-const VAZIO: Form = { codigo: '', nome: '', cnpj: '', razao_social: '', cidade: '' }
+interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean; participa_hort: boolean }
+type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string; participa_hort: boolean }
+const VAZIO: Form = { codigo: '', nome: '', cnpj: '', razao_social: '', cidade: '', participa_hort: true }
 
 export default function Filiais() {
   const [lista, setLista] = useState<Filial[]>([])
@@ -13,7 +13,7 @@ export default function Filiais() {
   const [erro, setErro] = useState('')
 
   async function carregar() {
-    const { data } = await supabase.from('filiais').select('id, codigo, nome, cnpj, razao_social, cidade, ativa').order('codigo')
+    const { data } = await supabase.from('filiais').select('id, codigo, nome, cnpj, razao_social, cidade, ativa, participa_hort').order('codigo')
     setLista((data as Filial[]) ?? [])
     setCarregando(false)
   }
@@ -31,6 +31,7 @@ export default function Filiais() {
       cidade: form.cidade.trim(),
       cnpj: cnpj || null,
       razao_social: form.razao_social.trim() || null,
+      participa_hort: form.participa_hort,
     }
     if (!dados.codigo || dados.nome.length < 2 || dados.cidade.length < 2) { setErro('Preencha código, nome e cidade.'); return }
     if (cnpj && !cnpjValido(cnpj)) { setErro('CNPJ inválido. Confira os números (ou deixe em branco).'); return }
@@ -94,6 +95,7 @@ export default function Filiais() {
               <label htmlFor="f-razao">Razão social (opcional)</label>
               <input id="f-razao" value={form.razao_social} onChange={(e) => setForm({ ...form, razao_social: e.target.value })} />
             </div>
+            <label className="checkbox"><input type="checkbox" checked={form.participa_hort} onChange={(e) => setForm({ ...form, participa_hort: e.target.checked })} /> Participa do HORT</label>
           </div>
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
@@ -107,11 +109,11 @@ export default function Filiais() {
       <div className="tabela-box">
         <table>
           <thead>
-            <tr><th>Código</th><th>Nome</th><th>Cidade</th><th>CNPJ</th><th>Razão social</th><th>Situação</th><th></th></tr>
+            <tr><th>Código</th><th>Nome</th><th>Cidade</th><th>CNPJ</th><th>Razão social</th><th>HORT</th><th>Situação</th><th></th></tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={7} className="vazio">Carregando…</td></tr>}
-            {!carregando && lista.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma filial cadastrada.</td></tr>}
+            {carregando && <tr><td colSpan={8} className="vazio">Carregando…</td></tr>}
+            {!carregando && lista.length === 0 && <tr><td colSpan={8} className="vazio">Nenhuma filial cadastrada.</td></tr>}
             {lista.map((f) => (
               <tr key={f.id} style={{ opacity: f.ativa ? 1 : 0.55 }}>
                 <td><strong>{f.codigo}</strong></td>
@@ -119,11 +121,12 @@ export default function Filiais() {
                 <td>{f.cidade}</td>
                 <td>{f.cnpj ? mascaraCnpj(f.cnpj) : <span className="etiqueta pendente">completar</span>}</td>
                 <td>{f.razao_social ?? '—'}</td>
+                <td>{f.participa_hort ? 'Sim' : 'Não'}</td>
                 <td><span className={`etiqueta ${f.ativa ? 'ativo' : 'inativa'}`}>{f.ativa ? 'ativa' : 'inativa'}</span></td>
                 <td>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button className="botao-sec" type="button" onClick={() => {
-                      setForm({ id: f.id, codigo: f.codigo, nome: f.nome, cidade: f.cidade, cnpj: f.cnpj ? mascaraCnpj(f.cnpj) : '', razao_social: f.razao_social ?? '' })
+                      setForm({ id: f.id, codigo: f.codigo, nome: f.nome, cidade: f.cidade, cnpj: f.cnpj ? mascaraCnpj(f.cnpj) : '', razao_social: f.razao_social ?? '', participa_hort: f.participa_hort })
                       setErro('')
                     }}>Editar</button>
                     <button className={`botao-sec${f.ativa ? ' botao-perigo' : ''}`} type="button" onClick={() => alternar(f)}>

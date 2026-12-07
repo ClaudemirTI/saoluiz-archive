@@ -6,6 +6,7 @@ import Loja from './Loja'
 import Escalas from './Escalas'
 import Chamados from './Chamados'
 import Frota from './Frota'
+import EstoqueHort from './EstoqueHort'
 
 export default function Area() {
   const { id } = useParams()
@@ -17,6 +18,7 @@ export default function Area() {
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'ti') return <Chamados />
   if (area.id === 'abastecimento') return <Frota />
+  if (area.id === 'estoque_hort') return <EstoqueHort />
 
   // Por qual área a pessoa chegou (Financeiro ou Diretoria); senão, a primeira que ela vê
   const de = busca.get('de')

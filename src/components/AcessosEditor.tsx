@@ -139,7 +139,7 @@ export default function AcessosEditor({ usuario, filiais, modo, souEu, onSalvo, 
               ))}
             </div>
           )}
-          <small>Diretor, gestor, comprador e financeiro enxergam todas as filiais.</small>
+          <small>Diretor, gestor, comprador, financeiro, contabilidade e controladoria enxergam todas as filiais.</small>
         </div>
       )}
 

@@ -37,7 +37,7 @@ export const AREAS: Area[] = [
     resumo: 'Estoque e perda de cada produto e tipo, por filial',
     previsto: ['Fechamento do dia pelo líder: estoque e perda de cada tipo (Tomate Saladete, Abóbora Paulista…)', 'Produtos com figura, fácil de achar no celular', 'Motivo da perda e foto opcional', 'Visão do comprador e da diretoria por filial'],
     icone: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
-    pronta: false,
+    pronta: true,
   },
   {
     id: 'recebimento',
