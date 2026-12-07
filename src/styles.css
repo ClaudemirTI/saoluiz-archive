@@ -300,6 +300,18 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .etiqueta.bloqueado, .etiqueta.inativa { background: var(--alerta-fundo); color: var(--alerta-texto); }
 .vazio { padding: 28px; text-align: center; color: var(--apagado); }
 
+.acessos { width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.acessos-nota { margin: 0; color: var(--apagado); font-size: 14px; }
+.acessos-tabela { display: flex; flex-direction: column; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; }
+.acessos-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--cartao); }
+.acessos-linha + .acessos-linha { border-top: 1px solid var(--borda); }
+.acessos-app { display: flex; flex-direction: column; font-weight: 700; font-size: 14px; }
+.acessos-app small { font-weight: 600; font-size: 12px; color: var(--apagado); }
+.nivel-opcoes { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 8px; background: var(--cartao-2); }
+.nivel-btn { height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--texto-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.nivel-btn:hover { color: var(--texto); }
+.nivel-btn.ativo { background: var(--acento); color: var(--sobre-acento); }
+.nivel-btn.nenhum.ativo { background: var(--cartao-3); color: var(--texto); }
 .painel-aprovar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 16px; border-top: 1px solid var(--borda); background: var(--fundo-2); }
 .filiais-lista { display: flex; flex-wrap: wrap; gap: 8px; }
 .filiais-lista label { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 8px 10px; border: 1px solid var(--borda-2); border-radius: 6px; }

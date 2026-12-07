@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
-const PAPEIS = ["master", "gestor", "comprador", "lider_hort", "conferente"];
+const PAPEIS = ["master", "diretor", "gestor", "financeiro", "comprador", "lider_hort", "conferente"];
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -52,6 +52,7 @@ Deno.serve(async (req: Request) => {
   const papel = String(b.papel ?? "");
   const filiais = Array.isArray(b.filiais) ? (b.filiais as unknown[]).map(Number).filter(Number.isInteger) : [];
   const redirectTo = typeof b.redirect_to === "string" ? b.redirect_to : undefined;
+  const permissoes = b.permissoes && typeof b.permissoes === "object" ? b.permissoes : null;
 
   if (nome.split(" ").length < 2) return json({ erro: "Informe o nome completo." }, 400);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(nascimento)) return json({ erro: "Informe a data de nascimento." }, 400);
@@ -82,6 +83,13 @@ Deno.serve(async (req: Request) => {
     .from("usuarios")
     .update({ status: "ativo", papel, aprovado_por: quem.user.id, aprovado_em: new Date().toISOString() })
     .eq("id", novoId);
+  // Acessos: os escolhidos na tela ou, se não vierem, o modelo do perfil
+  let acessos = permissoes;
+  if (!acessos) {
+    const { data: padrao } = await admin.rpc("permissoes_padrao", { p_papel: papel });
+    acessos = padrao ?? {};
+  }
+  await admin.rpc("gravar_permissoes", { p_usuario: novoId, p_permissoes: acessos });
   if (filiais.length > 0) {
     await admin.from("usuario_filiais").insert(filiais.map((f) => ({ usuario_id: novoId, filial_id: f })));
   }
@@ -89,7 +97,7 @@ Deno.serve(async (req: Request) => {
     usuario_id: quem.user.id,
     aplicacao: "portal",
     acao: "adicionou_usuario",
-    detalhes: { usuario_id: novoId, papel, filiais },
+    detalhes: { usuario_id: novoId, papel, filiais, permissoes: acessos },
   });
 
   return json({ ok: true });

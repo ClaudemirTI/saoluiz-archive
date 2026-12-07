@@ -1,15 +1,18 @@
 import { Navigate, useParams } from 'react-router-dom'
 import { AREAS } from '../areas'
+import { useAuth } from '../auth'
+import { NOME_NIVEL } from '../supabase'
 
 export default function Area() {
   const { id } = useParams()
+  const { nivel } = useAuth()
   const area = AREAS.find((a) => a.id === id)
-  if (!area) return <Navigate to="/" replace />
+  if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
 
   return (
     <>
       <header className="cabecalho">
-        <span>{area.grupo}</span>
+        <span>{area.grupo} · seu acesso: {NOME_NIVEL[nivel(area.id)]}</span>
         <h1>{area.nome}</h1>
       </header>
       <div className="cartao" style={{ maxWidth: 720 }}>

@@ -11,7 +11,8 @@ export const supabase = createClient(url || 'https://configurar.supabase.co', ch
   auth: { persistSession: true, autoRefreshToken: true },
 })
 
-export type Papel = 'master' | 'gestor' | 'comprador' | 'lider_hort' | 'conferente'
+export type Papel = 'master' | 'diretor' | 'gestor' | 'financeiro' | 'comprador' | 'lider_hort' | 'conferente'
+export type Nivel = 'sem_acesso' | 'ver' | 'lancar' | 'gerenciar'
 export type Status = 'pendente' | 'ativo' | 'bloqueado'
 
 export interface Usuario {
@@ -28,8 +29,18 @@ export interface Usuario {
 
 export const NOME_PAPEL: Record<Papel, string> = {
   master: 'Master',
+  diretor: 'Diretor',
   gestor: 'Gestor',
+  financeiro: 'Financeiro',
   comprador: 'Comprador',
   lider_hort: 'Líder de HORT',
   conferente: 'Conferente',
 }
+
+export const NIVEIS: { id: Nivel; nome: string; ajuda: string }[] = [
+  { id: 'sem_acesso', nome: 'Sem acesso', ajuda: 'Nem vê no menu' },
+  { id: 'ver', nome: 'Ver', ajuda: 'Só consulta' },
+  { id: 'lancar', nome: 'Lançar', ajuda: 'Registra dados' },
+  { id: 'gerenciar', nome: 'Gerenciar', ajuda: 'Decide e aprova' },
+]
+export const NOME_NIVEL = Object.fromEntries(NIVEIS.map((n) => [n.id, n.nome])) as Record<Nivel, string>

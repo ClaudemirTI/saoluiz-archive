@@ -2,8 +2,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react'
 import { supabase, NOME_PAPEL, type Papel, type Usuario } from '../supabase'
 import { cpfOculto, cpfValido, mascaraCpf, soDigitos } from '../cpf'
 import { useAuth } from '../auth'
-
-interface Filial { id: number; codigo: string; cidade: string }
+import AcessosEditor, { type Filial } from '../components/AcessosEditor'
 
 const PAPEIS = Object.keys(NOME_PAPEL) as Papel[]
 
@@ -11,9 +10,7 @@ export default function Usuarios() {
   const { usuario: eu } = useAuth()
   const [lista, setLista] = useState<Usuario[]>([])
   const [filiais, setFiliais] = useState<Filial[]>([])
-  const [abertoId, setAbertoId] = useState<string | null>(null)
-  const [papel, setPapel] = useState<Papel>('lider_hort')
-  const [marcadas, setMarcadas] = useState<number[]>([])
+  const [aberto, setAberto] = useState<{ id: string; modo: 'aprovar' | 'editar' } | null>(null)
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [novoAberto, setNovoAberto] = useState(false)
@@ -39,19 +36,9 @@ export default function Usuarios() {
 
   useEffect(() => { carregar() }, [])
 
-  function abrir(u: Usuario) {
-    setAbertoId(abertoId === u.id ? null : u.id)
-    setPapel(u.papel ?? 'lider_hort')
-    setMarcadas([])
+  function abrir(u: Usuario, modo: 'aprovar' | 'editar') {
+    setAberto(aberto?.id === u.id ? null : { id: u.id, modo })
     setErro('')
-  }
-
-  async function aprovar(id: string) {
-    setErro('')
-    const { error } = await supabase.rpc('aprovar_usuario', { p_usuario_id: id, p_papel: papel, p_filiais: marcadas })
-    if (error) { setErro('Não foi possível aprovar. Tente de novo.'); return }
-    setAbertoId(null)
-    carregar()
   }
 
   async function bloquear(u: Usuario) {
@@ -107,7 +94,7 @@ export default function Usuarios() {
       {novoAberto && (
         <form className="cartao form" onSubmit={adicionar} noValidate>
           <h3>Novo usuário</h3>
-          <p>A pessoa recebe um convite por e-mail e cria a própria senha. O acesso já entra liberado com o perfil escolhido.</p>
+          <p>A pessoa recebe um convite por e-mail e cria a própria senha. O acesso já entra liberado com o modelo do perfil escolhido; depois você ajusta em <strong>Acessos</strong>.</p>
           <div className="campo">
             <label htmlFor="n-nome">Nome completo</label>
             <input id="n-nome" value={nNome} onChange={(e) => setNNome(e.target.value)} />
@@ -172,46 +159,33 @@ export default function Usuarios() {
                   <td>{u.email}</td>
                   <td>{u.papel ? NOME_PAPEL[u.papel] : '—'}</td>
                   <td><span className={`etiqueta ${u.status}`}>{u.status}</span></td>
-                  <td style={{ textAlign: 'right' }}>
-                    {u.status === 'pendente' ? (
-                      <button className="botao-sec" type="button" onClick={() => abrir(u)}>Aprovar</button>
-                    ) : u.id !== eu?.id ? (
-                      <button className={`botao-sec${u.status === 'ativo' ? ' botao-perigo' : ''}`} type="button" onClick={() => bloquear(u)}>
-                        {u.status === 'ativo' ? 'Bloquear' : 'Desbloquear'}
-                      </button>
-                    ) : null}
+                  <td>
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      {u.status === 'pendente' ? (
+                        <button className="botao-sec" type="button" onClick={() => abrir(u, 'aprovar')}>Aprovar</button>
+                      ) : (
+                        <button className="botao-sec" type="button" onClick={() => abrir(u, 'editar')}>Acessos</button>
+                      )}
+                      {u.status !== 'pendente' && u.id !== eu?.id && (
+                        <button className={`botao-sec${u.status === 'ativo' ? ' botao-perigo' : ''}`} type="button" onClick={() => bloquear(u)}>
+                          {u.status === 'ativo' ? 'Bloquear' : 'Desbloquear'}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
-                {abertoId === u.id && (
+                {aberto?.id === u.id && (
                   <tr>
                     <td colSpan={6} style={{ padding: 0, whiteSpace: 'normal' }}>
                       <div className="painel-aprovar">
-                        <div className="campo">
-                          <label htmlFor={`papel-${u.id}`}>Perfil</label>
-                          <select id={`papel-${u.id}`} value={papel} onChange={(e) => setPapel(e.target.value as Papel)}>
-                            {PAPEIS.map((p) => <option key={p} value={p}>{NOME_PAPEL[p]}</option>)}
-                          </select>
-                        </div>
-                        <div className="campo" style={{ flex: 1 }}>
-                          <label>Filiais</label>
-                          {filiais.length === 0 ? (
-                            <small>Nenhuma filial cadastrada ainda.</small>
-                          ) : (
-                            <div className="filiais-lista">
-                              {filiais.map((f) => (
-                                <label key={f.id}>
-                                  <input
-                                    type="checkbox"
-                                    checked={marcadas.includes(f.id)}
-                                    onChange={(e) => setMarcadas(e.target.checked ? [...marcadas, f.id] : marcadas.filter((x) => x !== f.id))}
-                                  />
-                                  {f.codigo} · {f.cidade}
-                                </label>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <button className="botao" type="button" style={{ padding: '0 24px' }} onClick={() => aprovar(u.id)}>Liberar acesso</button>
+                        <AcessosEditor
+                          usuario={u}
+                          filiais={filiais}
+                          modo={aberto.modo}
+                          souEu={u.id === eu?.id}
+                          onSalvo={() => { setAberto(null); carregar() }}
+                          onCancelar={() => setAberto(null)}
+                        />
                       </div>
                     </td>
                   </tr>

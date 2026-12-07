@@ -13,7 +13,8 @@ const hoje = () =>
   new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
 export default function Inicio() {
-  const { usuario } = useAuth()
+  const { usuario, nivel } = useAuth()
+  const visiveis = AREAS.filter((a) => nivel(a.id) !== 'sem_acesso')
   const primeiro = usuario?.nome_completo.split(' ')[0] ?? ''
   const data = hoje()
 
@@ -26,11 +27,17 @@ export default function Inicio() {
         </h1>
       </header>
 
-      {GRUPOS.map((g) => (
+      {visiveis.length === 0 && (
+        <div className="cartao" style={{ maxWidth: 560 }}>
+          <h3>Nenhuma aplicação liberada ainda</h3>
+          <p>Fale com o administrador para liberar o seu acesso.</p>
+        </div>
+      )}
+      {GRUPOS.filter((g) => visiveis.some((a) => a.grupo === g)).map((g) => (
         <section key={g} className="grupo-areas" aria-label={g}>
           <h2 className="grupo-titulo">{g}</h2>
           <div className="grade">
-            {AREAS.filter((a) => a.grupo === g).map((a) => (
+            {visiveis.filter((a) => a.grupo === g).map((a) => (
               <Link key={a.id} to={`/area/${a.id}`} className="cartao cartao-link">
                 <span className="icone">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={a.icone} /></svg>

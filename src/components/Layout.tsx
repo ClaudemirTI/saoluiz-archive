@@ -12,7 +12,8 @@ const Icone = ({ d }: { d: string }) => (
 )
 
 export default function Layout() {
-  const { usuario, sair } = useAuth()
+  const { usuario, sair, nivel } = useAuth()
+  const visiveis = AREAS.filter((a) => nivel(a.id) !== 'sem_acesso')
   const classe = ({ isActive }: { isActive: boolean }) => `menu-item${isActive ? ' ativo' : ''}`
 
   return (
@@ -26,10 +27,10 @@ export default function Layout() {
           <NavLink to="/" end className={classe}>
             <Icone d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />Início
           </NavLink>
-          {GRUPOS.map((g) => (
+          {GRUPOS.filter((g) => visiveis.some((a) => a.grupo === g)).map((g) => (
             <div key={g} className="menu-grupo">
               <span className="menu-grupo-titulo">{g}</span>
-              {AREAS.filter((a) => a.grupo === g).map((a) => (
+              {visiveis.filter((a) => a.grupo === g).map((a) => (
                 <NavLink key={a.id} to={`/area/${a.id}`} className={classe}>
                   <Icone d={a.icone} />{a.nome}
                   {!a.pronta && <span className="selo">em breve</span>}
