@@ -15,6 +15,9 @@ const NOME_ACAO: Record<string, string> = {
   aprovou_usuario: 'Aprovou um usuário',
   bloqueou_usuario: 'Bloqueou um usuário',
   desbloqueou_usuario: 'Desbloqueou um usuário',
+  promovido_master: 'Virou master',
+  criou_filial: 'Cadastrou uma filial',
+  alterou_filial: 'Alterou uma filial',
 }
 
 export default function Atividades() {
@@ -37,7 +40,7 @@ export default function Atividades() {
     <>
       <header className="cabecalho">
         <span>Últimas 200 ações de todos os usuários</span>
-        <h1>Atividades</h1>
+        <h2>Atividades</h2>
       </header>
       <div className="tabela-box">
         <table>

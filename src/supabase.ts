@@ -3,11 +3,10 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
 
-if (!url || !chave) {
-  throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY.')
-}
+// Sem as variáveis, o app mostra um aviso em vez de uma tela preta
+export const configurado = Boolean(url && chave)
 
-export const supabase = createClient(url, chave, {
+export const supabase = createClient(url || 'https://configurar.supabase.co', chave || 'configurar', {
   auth: { persistSession: true, autoRefreshToken: true },
 })
 
@@ -22,6 +21,7 @@ export interface Usuario {
   email: string
   papel: Papel | null
   status: Status
+  tema: 'escuro' | 'claro' | 'sao-luiz'
   criado_em: string
 }
 

@@ -11,7 +11,6 @@ const Icone = ({ d }: { d: string }) => (
 
 export default function Layout() {
   const { usuario, sair } = useAuth()
-  const master = usuario?.papel === 'master'
   const classe = ({ isActive }: { isActive: boolean }) => `menu-item${isActive ? ' ativo' : ''}`
 
   return (
@@ -30,16 +29,10 @@ export default function Layout() {
             <Icone d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14" />Recebimento
             <span className="selo">em breve</span>
           </span>
-          {master && (
-            <>
-              <NavLink to="/usuarios" className={classe}>
-                <Icone d="M16 19c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19c0-1.9-1.3-3.5-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8" />Usuários
-              </NavLink>
-              <NavLink to="/atividades" className={classe}>
-                <Icone d="M22 12h-4l-3 9L9 3l-3 9H2" />Atividades
-              </NavLink>
-            </>
-          )}
+          <div className="menu-separador" />
+          <NavLink to="/config" className={classe}>
+            <Icone d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />Configurações
+          </NavLink>
         </nav>
         <div className="usuario-box">
           <span className="avatar">{usuario?.nome_completo.charAt(0).toUpperCase()}</span>

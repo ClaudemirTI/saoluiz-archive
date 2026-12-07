@@ -5,15 +5,23 @@ import Login from './pages/Login'
 import Cadastro from './pages/Cadastro'
 import Layout from './components/Layout'
 import Inicio from './pages/Inicio'
+import Configuracoes from './pages/Configuracoes'
 import Usuarios from './pages/Usuarios'
 import Atividades from './pages/Atividades'
+import Filiais from './pages/Filiais'
+import Temas from './pages/Temas'
 
 function Protegida({ children, soMaster = false }: { children: ReactNode; soMaster?: boolean }) {
   const { usuario, carregando } = useAuth()
   if (carregando) return <div className="carregando">Carregando…</div>
   if (!usuario) return <Navigate to="/login" replace />
-  if (soMaster && usuario.papel !== 'master') return <Navigate to="/" replace />
+  if (soMaster && usuario.papel !== 'master') return <Navigate to="/config/temas" replace />
   return <>{children}</>
+}
+
+function ConfigInicio() {
+  const { usuario } = useAuth()
+  return <Navigate to={usuario?.papel === 'master' ? 'usuarios' : 'temas'} replace />
 }
 
 export default function App() {
@@ -23,8 +31,15 @@ export default function App() {
       <Route path="/cadastro" element={<Cadastro />} />
       <Route element={<Protegida><Layout /></Protegida>}>
         <Route index element={<Inicio />} />
-        <Route path="usuarios" element={<Protegida soMaster><Usuarios /></Protegida>} />
-        <Route path="atividades" element={<Protegida soMaster><Atividades /></Protegida>} />
+        <Route path="config" element={<Configuracoes />}>
+          <Route index element={<ConfigInicio />} />
+          <Route path="usuarios" element={<Protegida soMaster><Usuarios /></Protegida>} />
+          <Route path="atividades" element={<Protegida soMaster><Atividades /></Protegida>} />
+          <Route path="filiais" element={<Protegida soMaster><Filiais /></Protegida>} />
+          <Route path="temas" element={<Temas />} />
+        </Route>
+        <Route path="usuarios" element={<Navigate to="/config/usuarios" replace />} />
+        <Route path="atividades" element={<Navigate to="/config/atividades" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

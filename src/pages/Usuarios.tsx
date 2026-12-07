@@ -59,7 +59,7 @@ export default function Usuarios() {
     <>
       <header className="cabecalho">
         <span>{pendentes} aguardando aprovação</span>
-        <h1>Usuários</h1>
+        <h2>Usuários</h2>
       </header>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div className="tabela-box">
