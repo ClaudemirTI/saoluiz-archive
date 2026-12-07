@@ -18,6 +18,8 @@ const NOME_ACAO: Record<string, string> = {
   promovido_master: 'Virou master',
   criou_filial: 'Cadastrou uma filial',
   alterou_filial: 'Alterou uma filial',
+  adicionou_usuario: 'Adicionou um usuário',
+  definiu_senha: 'Criou a senha pelo convite',
 }
 
 export default function Atividades() {
