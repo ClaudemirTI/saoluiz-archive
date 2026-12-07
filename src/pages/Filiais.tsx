@@ -2,53 +2,51 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { cnpjValido, limparCnpj, mascaraCnpj } from '../cpf'
 
-interface Filial { id: number; codigo: string; cnpj: string; razao_social: string; cidade: string; ativa: boolean }
+interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean }
+type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string }
+const VAZIO: Form = { codigo: '', nome: '', cnpj: '', razao_social: '', cidade: '' }
 
 export default function Filiais() {
   const [lista, setLista] = useState<Filial[]>([])
   const [carregando, setCarregando] = useState(true)
-  const [codigo, setCodigo] = useState('')
-  const [cnpj, setCnpj] = useState('')
-  const [razao, setRazao] = useState('')
-  const [cidade, setCidade] = useState('')
-  const [editando, setEditando] = useState<number | null>(null)
-  const [razaoEdit, setRazaoEdit] = useState('')
-  const [cidadeEdit, setCidadeEdit] = useState('')
+  const [form, setForm] = useState<Form | null>(null)
   const [erro, setErro] = useState('')
 
   async function carregar() {
-    const { data } = await supabase.from('filiais').select('id, codigo, cnpj, razao_social, cidade, ativa').order('codigo')
+    const { data } = await supabase.from('filiais').select('id, codigo, nome, cnpj, razao_social, cidade, ativa').order('codigo')
     setLista((data as Filial[]) ?? [])
     setCarregando(false)
   }
 
   useEffect(() => { carregar() }, [])
 
-  async function adicionar(e: FormEvent) {
+  async function salvar(e: FormEvent) {
     e.preventDefault()
+    if (!form) return
     setErro('')
-    const nova = { codigo: codigo.trim(), cnpj: limparCnpj(cnpj), razao_social: razao.trim(), cidade: cidade.trim() }
-    if (!nova.codigo || !nova.razao_social || !nova.cidade) { setErro('Preencha código, CNPJ, razão social e cidade.'); return }
-    if (!cnpjValido(nova.cnpj)) { setErro('CNPJ inválido. Confira os números.'); return }
-    const { error } = await supabase.from('filiais').insert(nova)
+    const cnpj = limparCnpj(form.cnpj)
+    const dados = {
+      codigo: form.codigo.trim(),
+      nome: form.nome.trim(),
+      cidade: form.cidade.trim(),
+      cnpj: cnpj || null,
+      razao_social: form.razao_social.trim() || null,
+    }
+    if (!dados.codigo || dados.nome.length < 2 || dados.cidade.length < 2) { setErro('Preencha código, nome e cidade.'); return }
+    if (cnpj && !cnpjValido(cnpj)) { setErro('CNPJ inválido. Confira os números (ou deixe em branco).'); return }
+    if (dados.razao_social && dados.razao_social.length < 3) { setErro('Razão social muito curta.'); return }
+    const { error } = form.id
+      ? await supabase.from('filiais').update(dados).eq('id', form.id)
+      : await supabase.from('filiais').insert(dados)
     if (error) {
-      setErro(error.code === '23505' ? 'Já existe uma filial com esse código ou CNPJ.' : 'Não foi possível cadastrar a filial.')
+      setErro(error.code === '23505' ? 'Já existe uma filial com esse código ou CNPJ.' : 'Não foi possível salvar a filial.')
       return
     }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'portal', p_acao: 'criou_filial', p_detalhes: { codigo: nova.codigo, cidade: nova.cidade } })
-    setCodigo(''); setCnpj(''); setRazao(''); setCidade('')
-    carregar()
-  }
-
-  async function salvar(f: Filial) {
-    const r = razaoEdit.trim()
-    const c = cidadeEdit.trim()
-    if (!r || !c) { setErro('Razão social e cidade não podem ficar vazias.'); return }
-    if (r === f.razao_social && c === f.cidade) { setEditando(null); return }
-    const { error } = await supabase.from('filiais').update({ razao_social: r, cidade: c }).eq('id', f.id)
-    if (error) { setErro('Não foi possível salvar.'); return }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'portal', p_acao: 'alterou_filial', p_filial_id: f.id, p_detalhes: { razao_social: r, cidade: c } })
-    setEditando(null)
+    await supabase.rpc('registrar_atividade', {
+      p_aplicacao: 'portal', p_acao: form.id ? 'alterou_filial' : 'criou_filial',
+      p_filial_id: form.id ?? null, p_detalhes: { codigo: dados.codigo, nome: dados.nome },
+    })
+    setForm(null)
     carregar()
   }
 
@@ -59,78 +57,82 @@ export default function Filiais() {
     carregar()
   }
 
+  const semCnpj = lista.filter((f) => !f.cnpj).length
+
   return (
     <>
       <header className="cabecalho">
-        <span>{lista.filter((f) => f.ativa).length} filiais ativas</span>
+        <span>{lista.filter((f) => f.ativa).length} filiais ativas{semCnpj > 0 ? ` · ${semCnpj} sem CNPJ` : ''}</span>
         <h2>Filiais</h2>
       </header>
 
-      <form className="cartao form" onSubmit={adicionar} noValidate>
-        <h3>Nova filial</h3>
-        <div className="form-linha">
-          <div className="campo curto">
-            <label htmlFor="codigo">Código</label>
-            <input id="codigo" placeholder="Ex.: 01" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+      {!form && <div><button className="botao" type="button" onClick={() => { setForm({ ...VAZIO }); setErro('') }}>+ Nova filial</button></div>}
+
+      {form && (
+        <form className="cartao form" onSubmit={salvar} noValidate>
+          <h3>{form.id ? 'Editar filial' : 'Nova filial'}</h3>
+          <div className="form-linha">
+            <div className="campo curto">
+              <label htmlFor="f-codigo">Código</label>
+              <input id="f-codigo" placeholder="Ex.: 18" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
+            </div>
+            <div className="campo">
+              <label htmlFor="f-nome">Nome</label>
+              <input id="f-nome" placeholder="Ex.: Engenheiro Beltrão" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+            </div>
+            <div className="campo">
+              <label htmlFor="f-cidade">Cidade</label>
+              <input id="f-cidade" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
+            </div>
           </div>
-          <div className="campo">
-            <label htmlFor="cnpj">CNPJ</label>
-            <input id="cnpj" placeholder="00.000.000/0000-00" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} />
+          <div className="form-linha">
+            <div className="campo">
+              <label htmlFor="f-cnpj">CNPJ (opcional)</label>
+              <input id="f-cnpj" placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: mascaraCnpj(e.target.value) })} />
+            </div>
+            <div className="campo" style={{ flex: '2 1 260px' }}>
+              <label htmlFor="f-razao">Razão social (opcional)</label>
+              <input id="f-razao" value={form.razao_social} onChange={(e) => setForm({ ...form, razao_social: e.target.value })} />
+            </div>
           </div>
-        </div>
-        <div className="form-linha">
-          <div className="campo" style={{ flex: '2 1 260px' }}>
-            <label htmlFor="razao">Razão social</label>
-            <input id="razao" value={razao} onChange={(e) => setRazao(e.target.value)} />
+          {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="botao" type="submit">Salvar</button>
+            <button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => setForm(null)}>Cancelar</button>
           </div>
-          <div className="campo">
-            <label htmlFor="cidade">Cidade</label>
-            <input id="cidade" value={cidade} onChange={(e) => setCidade(e.target.value)} />
-          </div>
-        </div>
-        {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
-        <div><button className="botao" type="submit">Adicionar filial</button></div>
-      </form>
+        </form>
+      )}
+      {!form && erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
 
       <div className="tabela-box">
         <table>
           <thead>
-            <tr><th>Código</th><th>CNPJ</th><th>Razão social</th><th>Cidade</th><th>Situação</th><th></th></tr>
+            <tr><th>Código</th><th>Nome</th><th>Cidade</th><th>CNPJ</th><th>Razão social</th><th>Situação</th><th></th></tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={6} className="vazio">Carregando…</td></tr>}
-            {!carregando && lista.length === 0 && <tr><td colSpan={6} className="vazio">Nenhuma filial cadastrada. Adicione a primeira acima.</td></tr>}
-            {lista.map((f) => {
-              const ed = editando === f.id
-              return (
-                <tr key={f.id}>
-                  <td><strong>{f.codigo}</strong></td>
-                  <td>{mascaraCnpj(f.cnpj)}</td>
-                  <td>
-                    {ed ? <div className="campo"><input aria-label="Razão social" autoFocus value={razaoEdit} onChange={(e) => setRazaoEdit(e.target.value)} style={{ height: 40 }} /></div> : f.razao_social}
-                  </td>
-                  <td>
-                    {ed ? <div className="campo"><input aria-label="Cidade" value={cidadeEdit} onChange={(e) => setCidadeEdit(e.target.value)} style={{ height: 40 }} /></div> : f.cidade}
-                  </td>
-                  <td><span className={`etiqueta ${f.ativa ? 'ativo' : 'inativa'}`}>{f.ativa ? 'ativa' : 'inativa'}</span></td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      {ed ? (
-                        <>
-                          <button className="botao-sec" type="button" onClick={() => salvar(f)}>Salvar</button>
-                          <button className="botao-sec" type="button" onClick={() => setEditando(null)}>Cancelar</button>
-                        </>
-                      ) : (
-                        <button className="botao-sec" type="button" onClick={() => { setEditando(f.id); setRazaoEdit(f.razao_social); setCidadeEdit(f.cidade) }}>Editar</button>
-                      )}
-                      <button className={`botao-sec${f.ativa ? ' botao-perigo' : ''}`} type="button" onClick={() => alternar(f)}>
-                        {f.ativa ? 'Desativar' : 'Reativar'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
+            {carregando && <tr><td colSpan={7} className="vazio">Carregando…</td></tr>}
+            {!carregando && lista.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma filial cadastrada.</td></tr>}
+            {lista.map((f) => (
+              <tr key={f.id} style={{ opacity: f.ativa ? 1 : 0.55 }}>
+                <td><strong>{f.codigo}</strong></td>
+                <td><strong>{f.nome}</strong></td>
+                <td>{f.cidade}</td>
+                <td>{f.cnpj ? mascaraCnpj(f.cnpj) : <span className="etiqueta pendente">completar</span>}</td>
+                <td>{f.razao_social ?? '—'}</td>
+                <td><span className={`etiqueta ${f.ativa ? 'ativo' : 'inativa'}`}>{f.ativa ? 'ativa' : 'inativa'}</span></td>
+                <td>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                    <button className="botao-sec" type="button" onClick={() => {
+                      setForm({ id: f.id, codigo: f.codigo, nome: f.nome, cidade: f.cidade, cnpj: f.cnpj ? mascaraCnpj(f.cnpj) : '', razao_social: f.razao_social ?? '' })
+                      setErro('')
+                    }}>Editar</button>
+                    <button className={`botao-sec${f.ativa ? ' botao-perigo' : ''}`} type="button" onClick={() => alternar(f)}>
+                      {f.ativa ? 'Desativar' : 'Reativar'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

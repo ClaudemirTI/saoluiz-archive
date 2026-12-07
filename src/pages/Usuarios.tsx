@@ -27,7 +27,7 @@ export default function Usuarios() {
   async function carregar() {
     const [u, f] = await Promise.all([
       supabase.from('usuarios').select('id, nome_completo, cpf, data_nascimento, email, papel, status, criado_em').order('criado_em', { ascending: false }),
-      supabase.from('filiais').select('id, codigo, cidade').eq('ativa', true).order('codigo'),
+      supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).order('codigo'),
     ])
     setLista((u.data as Usuario[]) ?? [])
     setFiliais((f.data as Filial[]) ?? [])
@@ -131,7 +131,7 @@ export default function Usuarios() {
                   <label key={f.id}>
                     <input type="checkbox" checked={nFiliais.includes(f.id)}
                       onChange={(e) => setNFiliais(e.target.checked ? [...nFiliais, f.id] : nFiliais.filter((x) => x !== f.id))} />
-                    {f.codigo} · {f.cidade}
+                    {f.codigo} · {f.nome}
                   </label>
                 ))}
               </div>

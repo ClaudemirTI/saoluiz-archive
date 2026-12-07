@@ -29,6 +29,7 @@ const NOME_ACAO: Record<string, string> = {
   cadastrou_motorista: 'Cadastrou um motorista (frota)',
   editou_motorista: 'Editou um motorista (frota)',
   excluiu_motorista: 'Excluiu um motorista (frota)',
+  zerou_tanques: 'Zerou os tanques de diesel (frota)',
   definiu_senha: 'Criou a senha pelo convite',
 }
 

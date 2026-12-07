@@ -16,7 +16,7 @@ interface Chamado {
   atualizado_em: string
 }
 interface Mensagem { id: number; autor_id: string; texto: string; criado_em: string }
-interface Filial { id: number; codigo: string; cidade: string }
+interface Filial { id: number; codigo: string; nome: string; cidade: string }
 
 const CATEGORIAS: Record<string, string> = {
   computador: 'Computador', impressora: 'Impressora', sistema: 'Sistema', internet: 'Internet / rede',
@@ -60,7 +60,7 @@ export default function Chamados() {
 
   useEffect(() => {
     carregar()
-    supabase.from('filiais').select('id, codigo, cidade').eq('ativa', true).order('codigo').then(({ data }) => setFiliais((data as Filial[]) ?? []))
+    supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).order('codigo').then(({ data }) => setFiliais((data as Filial[]) ?? []))
     if (equipe) supabase.rpc('listar_equipe_ti').then(({ data }) => setTime((data as { id: string; nome_completo: string }[]) ?? []))
   }, [equipe])
 
@@ -180,7 +180,7 @@ function NovoChamado({ filiais, onCriado }: { filiais: Filial[]; onCriado: (id: 
           <label htmlFor="ch-filial">Filial</label>
           <select id="ch-filial" value={filial} onChange={(e) => setFilial(e.target.value)}>
             <option value="">Não se aplica</option>
-            {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.cidade}</option>)}
+            {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
           </select>
         </div>
       </div>
@@ -249,7 +249,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, onMudou, onFech
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
         <div>
           <span style={{ fontSize: 13, color: 'var(--apagado)', fontWeight: 600 }}>
-            #{c.id} · {CATEGORIAS[c.categoria]}{filial ? ` · ${filial.codigo} ${filial.cidade}` : ''} · aberto por {nomes[c.solicitante_id] ?? '—'} em {quando(c.criado_em)}
+            #{c.id} · {CATEGORIAS[c.categoria]}{filial ? ` · ${filial.codigo} ${filial.nome}` : ''} · aberto por {nomes[c.solicitante_id] ?? '—'} em {quando(c.criado_em)}
           </span>
           <h3 style={{ marginTop: 6 }}>{c.titulo}</h3>
         </div>

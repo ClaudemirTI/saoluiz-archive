@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, NIVEIS, NOME_PAPEL, type Nivel, type Papel, type Usuario } from '../supabase'
 import { AREAS } from '../areas'
 
-export interface Filial { id: number; codigo: string; cidade: string }
+export interface Filial { id: number; codigo: string; nome: string; cidade: string }
 
 const PAPEIS = Object.keys(NOME_PAPEL) as Papel[]
 type Niveis = Record<string, Nivel>
@@ -134,7 +134,7 @@ export default function AcessosEditor({ usuario, filiais, modo, souEu, onSalvo, 
                 <label key={f.id}>
                   <input type="checkbox" checked={marcadas.includes(f.id)}
                     onChange={(e) => setMarcadas(e.target.checked ? [...marcadas, f.id] : marcadas.filter((x) => x !== f.id))} />
-                  {f.codigo} · {f.cidade}
+                  {f.codigo} · {f.nome}
                 </label>
               ))}
             </div>
