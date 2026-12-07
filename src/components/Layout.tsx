@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import Marca from './Marca'
+import Sino from './Sino'
 import { useAuth } from '../auth'
 import { NOME_PAPEL } from '../supabase'
 
@@ -16,7 +17,10 @@ export default function Layout() {
   return (
     <div className="portal">
       <aside className="menu">
-        <Marca />
+        <div className="menu-topo">
+          <Marca />
+          <Sino />
+        </div>
         <nav aria-label="Menu principal">
           <NavLink to="/" end className={classe}>
             <Icone d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />Início
