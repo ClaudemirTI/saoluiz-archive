@@ -4,33 +4,10 @@ import { supabase, NOME_NIVEL } from '../supabase'
 import { useAuth } from '../auth'
 import { AREAS } from '../areas'
 import { FiguraProduto } from '../hort/figuras'
+import { EnvioDia, PedidosFiliais } from '../hort/Pedidos'
 
-// ---------- Tipos ----------
-interface Filial { id: number; codigo: string; nome: string; cidade: string }
-interface Saldo { filial_id: number; kg: number; valor: number; ultimo_fechamento: string | null }
-interface Produto { id: number; codigo_interno: string | null; codigos_extra: string[]; nome: string; tipo: string | null; unidade: string; peso_medio_kg: number | null; custo_medio: number; preco_venda: number | null; preco_venda_em: string | null; foto_url: string | null; ativo: boolean }
-interface Estoque { produto_id: number; quantidade: number; kg: number; valor: number; data_contagem: string }
-interface LinhaPainel { produto_id: number; perda_qtd: number; perda_kg: number; perda_valor: number; venda_qtd: number; venda_kg: number; venda_valor: number }
-interface Perda { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_em: string }
-
-const UNIDADE: Record<string, string> = { kg: 'kg', un: 'un', pe: 'pé', cx: 'cx' }
-const NOME_UNIDADE: Record<string, string> = { kg: 'Quilo (kg)', un: 'Unidade', pe: 'Pé', cx: 'Caixa' }
-const MOTIVO: Record<string, string> = { estragado: 'Estragado', amassado: 'Amassado', maduro_demais: 'Maduro demais', murcho: 'Murcho', vencido: 'Vencido', furto: 'Furto', outro: 'Outro' }
-
-const kg = (n: number) => `${Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`
-const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const qtd = (n: number, u: string) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${UNIDADE[u] ?? u}`
-const dataBR = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : '—')
-const hojeISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
-const diasAtras = (n: number) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) }
-const nomeProduto = (p?: Produto) => (p ? (p.tipo ? `${p.nome} ${p.tipo}` : p.nome) : '—')
-// busca por nome, código interno ou outro código (PLU/EAN)
-const casa = (p: Produto, termo: string) => {
-  const t = termo.trim().toLowerCase()
-  if (!t) return true
-  return nomeProduto(p).toLowerCase().includes(t) || p.codigo_interno === t || (p.codigos_extra ?? []).includes(t)
-}
-const numero = (s: string) => { const v = Number(s.replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN }
+import { UNIDADE, NOME_UNIDADE, MOTIVO, kg, brl, qtd, dataBR, hojeISO, diasAtras, nomeProduto, casa, numero } from '../hort/comum'
+import type { Filial, Saldo, Produto, Estoque, LinhaPainel, Perda } from '../hort/comum'
 
 // ---------- Página ----------
 export default function EstoqueHort() {
@@ -69,6 +46,31 @@ export default function EstoqueHort() {
   const totalValor = filiais.reduce((s, f) => s + Number(saldos[f.id]?.valor ?? 0), 0)
 
   if (filial) return <FilialHort filial={filial} pai={pai?.nome} voltar={() => abrir(null)} />
+  const ver = busca.get('ver') === 'pedidos' ? 'pedidos' : 'filiais'
+  function trocarVer(v: 'filiais' | 'pedidos') {
+    const p = new URLSearchParams(busca)
+    if (v === 'pedidos') p.set('ver', 'pedidos'); else p.delete('ver')
+    setBusca(p)
+  }
+  const navVer = (
+    <nav className="abas" aria-label="Estoque HORT">
+      {([['filiais', 'Filiais'], ['pedidos', 'Pedidos das filiais']] as const).map(([id, nome]) => (
+        <button key={id} type="button" className={`aba${ver === id ? ' ativo' : ''}`}
+          style={{ background: 'none', border: 0, borderBottom: `2px solid ${ver === id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
+          onClick={() => trocarVer(id)}>{nome}</button>
+      ))}
+    </nav>
+  )
+  if (ver === 'pedidos') return (
+    <>
+      <header className="cabecalho">
+        <span>{pai ? `${pai.nome} › ` : ''}seu acesso: {NOME_NIVEL[nivel('estoque_hort')]}</span>
+        <h1>Estoque <em>HORT</em></h1>
+      </header>
+      {navVer}
+      <PedidosFiliais />
+    </>
+  )
 
   return (
     <>
@@ -76,6 +78,7 @@ export default function EstoqueHort() {
         <span>{pai ? `${pai.nome} › ` : ''}seu acesso: {NOME_NIVEL[nivel('estoque_hort')]}</span>
         <h1>Estoque <em>HORT</em></h1>
       </header>
+      {navVer}
 
       <section className="grade" aria-label="Total da rede" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
         <div className="cartao"><span className="kpi-rotulo">Estoque total</span><span className="kpi-valor">{kg(totalKg)}</span><span className="kpi-nota">{filiais.length} filiais com HORT</span></div>
@@ -120,6 +123,7 @@ export default function EstoqueHort() {
 // ---------- Dentro de uma filial ----------
 const ABAS = [
   { id: 'painel', nome: 'Painel' },
+  { id: 'envio', nome: 'Envio do dia' },
   { id: 'produtos', nome: 'Produtos' },
   { id: 'estoque', nome: 'Lançamento de Estoque' },
   { id: 'perdas', nome: 'Lançamento de Perdas' },
@@ -172,6 +176,7 @@ function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; vol
       </nav>
 
       {aba === 'painel' && <Painel filial={filial} produtos={produtos} estoque={estoque} />}
+      {aba === 'envio' && <EnvioDia filial={filial} produtos={produtos} estoque={estoque} podeLancar={podeLancar} irPara={(a) => irPara(a)} recarregar={carregar} />}
       {aba === 'produtos' && <Produtos produtos={produtos} estoque={estoque} gerenciar={gerenciar} recarregar={carregar} />}
       {aba === 'estoque' && <LancEstoque filial={filial} produtos={produtos} podeLancar={podeLancar} recarregar={carregar} irProdutos={() => irPara('produtos')} />}
       {aba === 'perdas' && <LancPerdas filial={filial} produtos={produtos} podeLancar={podeLancar} gerenciar={gerenciar} recarregar={carregar} />}
