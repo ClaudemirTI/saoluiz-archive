@@ -7,7 +7,7 @@ import { AREAS } from '../areas'
 // ---------- Tipos ----------
 interface Filial { id: number; codigo: string; nome: string; cidade: string }
 interface Saldo { filial_id: number; kg: number; valor: number; ultimo_fechamento: string | null }
-interface Produto { id: number; nome: string; tipo: string | null; unidade: string; peso_medio_kg: number | null; custo_medio: number; ativo: boolean }
+interface Produto { id: number; codigo_interno: string | null; codigos_extra: string[]; nome: string; tipo: string | null; unidade: string; peso_medio_kg: number | null; custo_medio: number; preco_venda: number | null; preco_venda_em: string | null; ativo: boolean }
 interface Estoque { produto_id: number; quantidade: number; kg: number; valor: number; data_contagem: string }
 interface LinhaPainel { produto_id: number; perda_qtd: number; perda_kg: number; perda_valor: number; venda_qtd: number; venda_kg: number; venda_valor: number }
 interface Perda { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_em: string }
@@ -23,6 +23,12 @@ const dataBR = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDate
 const hojeISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
 const diasAtras = (n: number) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) }
 const nomeProduto = (p?: Produto) => (p ? (p.tipo ? `${p.nome} ${p.tipo}` : p.nome) : '—')
+// busca por nome, código interno ou outro código (PLU/EAN)
+const casa = (p: Produto, termo: string) => {
+  const t = termo.trim().toLowerCase()
+  if (!t) return true
+  return nomeProduto(p).toLowerCase().includes(t) || p.codigo_interno === t || (p.codigos_extra ?? []).includes(t)
+}
 const numero = (s: string) => { const v = Number(s.replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN }
 
 // ---------- Página ----------
@@ -246,8 +252,9 @@ function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: st
 }
 
 // ---------- Produtos ----------
-type FormProduto = { id?: number; nome: string; tipo: string; unidade: string; peso_medio_kg: string; custo_medio: string; ativo: boolean }
-const VAZIO_P: FormProduto = { nome: '', tipo: '', unidade: 'kg', peso_medio_kg: '', custo_medio: '', ativo: true }
+type FormProduto = { id?: number; codigo_interno: string; nome: string; tipo: string; unidade: string; peso_medio_kg: string; custo_medio: string; preco_venda: string; ativo: boolean }
+const VAZIO_P: FormProduto = { codigo_interno: '', nome: '', tipo: '', unidade: 'kg', peso_medio_kg: '', custo_medio: '', preco_venda: '', ativo: true }
+const decimalBR = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
 
 function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Produto[]; estoque: Record<number, Estoque>; gerenciar: boolean; recarregar: () => void }) {
   const [edit, setEdit] = useState<FormProduto | null>(null)
@@ -264,13 +271,21 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
     const peso = edit.peso_medio_kg ? numero(edit.peso_medio_kg) : null
     if (nome.length < 2) { setErro('Informe o nome do produto.'); return }
     if (Number.isNaN(custo) || custo < 0) { setErro('Custo médio inválido.'); return }
-    if (edit.unidade !== 'kg' && (peso == null || Number.isNaN(peso) || peso <= 0)) { setErro(`Informe quanto pesa 1 ${UNIDADE[edit.unidade]}, para somar o estoque em kg.`); return }
-    const dados = { nome, tipo, unidade: edit.unidade, peso_medio_kg: edit.unidade === 'kg' ? null : peso, custo_medio: custo, ativo: edit.ativo }
+    const venda = edit.preco_venda ? numero(edit.preco_venda) : null
+    const codigo = edit.codigo_interno.replace(/\D/g, '') || null
+    if (peso != null && (Number.isNaN(peso) || peso <= 0)) { setErro('Peso inválido.'); return }
+    if (venda != null && (Number.isNaN(venda) || venda < 0)) { setErro('Preço de venda inválido.'); return }
+    const anterior = produtos.find((p) => p.id === edit.id)
+    const vendaMudou = venda !== (anterior?.preco_venda == null ? null : Number(anterior.preco_venda))
+    const dados = {
+      codigo_interno: codigo, nome, tipo, unidade: edit.unidade, peso_medio_kg: edit.unidade === 'kg' ? null : peso, custo_medio: custo, ativo: edit.ativo,
+      preco_venda: venda, ...(vendaMudou ? { preco_venda_em: venda == null ? null : hojeISO() } : {}),
+    }
     const { error } = edit.id
       ? await supabase.from('hort_produtos').update(dados).eq('id', edit.id)
       : await supabase.from('hort_produtos').insert(dados)
-    if (error) { setErro(error.code === '23505' ? 'Esse produto e tipo já estão cadastrados.' : 'Não foi possível salvar.'); return }
-    await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: edit.id ? 'editou_produto_hort' : 'cadastrou_produto_hort', p_detalhes: { nome, tipo } })
+    if (error) { setErro(error.code === '23505' ? 'Já existe um produto com esse código interno.' : 'Não foi possível salvar.'); return }
+    await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: edit.id ? 'editou_produto_hort' : 'cadastrou_produto_hort', p_detalhes: { codigo, nome, tipo } })
     setEdit(null)
     recarregar()
   }
@@ -284,7 +299,7 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
     recarregar()
   }
 
-  const lista = produtos.filter((p) => nomeProduto(p).toLowerCase().includes(filtro.trim().toLowerCase()))
+  const lista = produtos.filter((p) => casa(p, filtro))
 
   return (
     <>
@@ -292,15 +307,17 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
         {gerenciar && !edit && <button className="botao" type="button" onClick={() => { setEdit({ ...VAZIO_P }); setErro('') }}>+ Novo produto</button>}
         <div className="campo" style={{ flex: '1 1 220px', maxWidth: 360 }}>
           <label htmlFor="p-busca" className="sr-only">Buscar produto</label>
-          <input id="p-busca" placeholder="Buscar produto…" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
+          <input id="p-busca" placeholder="Buscar por nome ou código…" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
         </div>
       </div>
 
       {edit && (
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{edit.id ? 'Editar produto' : 'Novo produto'}</h3>
-          <p>O cadastro vale para todas as filiais.</p>
+          <p>O cadastro vale para todas as filiais. O preço de venda é o do SG e muda com o tempo.</p>
           <div className="form-linha">
+            <div className="campo curto"><label htmlFor="p-cod">Código interno</label>
+              <input id="p-cod" inputMode="numeric" value={edit.codigo_interno} onChange={(e) => setEdit({ ...edit, codigo_interno: e.target.value })} /></div>
             <div className="campo"><label htmlFor="p-nome">Produto</label>
               <input id="p-nome" placeholder="Ex.: Tomate" value={edit.nome} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></div>
             <div className="campo"><label htmlFor="p-tipo">Tipo (opcional)</label>
@@ -312,11 +329,13 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
           </div>
           <div className="form-linha">
             {edit.unidade !== 'kg' && (
-              <div className="campo curto"><label htmlFor="p-peso">Peso de 1 {UNIDADE[edit.unidade]} (kg)</label>
+              <div className="campo curto"><label htmlFor="p-peso">Peso de 1 {UNIDADE[edit.unidade]} (kg) para somar em kg</label>
                 <input id="p-peso" inputMode="decimal" placeholder="0,300" value={edit.peso_medio_kg} onChange={(e) => setEdit({ ...edit, peso_medio_kg: e.target.value })} /></div>
             )}
             <div className="campo curto"><label htmlFor="p-custo">Custo médio (R$/{UNIDADE[edit.unidade]})</label>
               <input id="p-custo" inputMode="decimal" placeholder="0,00" value={edit.custo_medio} onChange={(e) => setEdit({ ...edit, custo_medio: e.target.value })} /></div>
+            <div className="campo curto"><label htmlFor="p-venda">Preço de venda (R$/{UNIDADE[edit.unidade]})</label>
+              <input id="p-venda" inputMode="decimal" placeholder="0,00" value={edit.preco_venda} onChange={(e) => setEdit({ ...edit, preco_venda: e.target.value })} /></div>
             <label className="checkbox"><input type="checkbox" checked={edit.ativo} onChange={(e) => setEdit({ ...edit, ativo: e.target.checked })} /> Ativo</label>
           </div>
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
@@ -330,27 +349,29 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
 
       <div className="tabela-box">
         <table>
-          <thead><tr><th>Produto</th><th>Medida</th><th>Custo médio</th><th>Estoque aqui</th><th>Em kg</th><th>Valor</th><th>Contado em</th>{gerenciar && <th></th>}</tr></thead>
+          <thead><tr><th>Código</th><th>Produto</th><th>Medida</th><th>Preço de venda</th><th>Custo médio</th><th>Estoque aqui</th><th>Em kg</th><th>Valor</th><th>Contado em</th>{gerenciar && <th></th>}</tr></thead>
           <tbody>
             {lista.map((p) => {
               const e = estoque[p.id]
               return (
                 <tr key={p.id} style={{ opacity: p.ativo ? 1 : 0.55 }}>
+                  <td><strong>{p.codigo_interno ?? '—'}</strong>{p.codigos_extra?.length ? <span className="kpi-nota" title={p.codigos_extra.join(', ')}> +{p.codigos_extra.length}</span> : null}</td>
                   <td><strong>{p.nome}</strong>{p.tipo && <> <span className="kpi-nota">{p.tipo}</span></>}{!p.ativo && <span className="etiqueta inativa" style={{ marginLeft: 8 }}>inativo</span>}</td>
-                  <td>{UNIDADE[p.unidade]}{p.peso_medio_kg ? <span className="kpi-nota"> · {Number(p.peso_medio_kg).toLocaleString('pt-BR')} kg</span> : null}</td>
-                  <td>{brl(Number(p.custo_medio))}</td>
+                  <td>{UNIDADE[p.unidade]}{p.peso_medio_kg ? <span className="kpi-nota"> · {Number(p.peso_medio_kg).toLocaleString('pt-BR')} kg</span> : p.unidade !== 'kg' ? <span className="kpi-nota"> · sem peso</span> : null}</td>
+                  <td>{p.preco_venda == null ? '—' : brl(Number(p.preco_venda))}{p.preco_venda_em && <><br /><span className="kpi-nota">em {dataBR(p.preco_venda_em)}</span></>}</td>
+                  <td>{Number(p.custo_medio) > 0 ? brl(Number(p.custo_medio)) : '—'}</td>
                   <td>{qtd(Number(e?.quantidade ?? 0), p.unidade)}</td>
                   <td>{kg(Number(e?.kg ?? 0))}</td>
                   <td>{brl(Number(e?.valor ?? 0))}</td>
                   <td>{dataBR(e?.data_contagem ?? null)}</td>
                   {gerenciar && <td><div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                    <button className="botao-sec" type="button" onClick={() => { setEdit({ id: p.id, nome: p.nome, tipo: p.tipo ?? '', unidade: p.unidade, peso_medio_kg: p.peso_medio_kg ? String(p.peso_medio_kg).replace('.', ',') : '', custo_medio: String(p.custo_medio).replace('.', ','), ativo: p.ativo }); setErro('') }}>Editar</button>
+                    <button className="botao-sec" type="button" onClick={() => { setEdit({ id: p.id, codigo_interno: p.codigo_interno ?? '', nome: p.nome, tipo: p.tipo ?? '', unidade: p.unidade, peso_medio_kg: decimalBR(p.peso_medio_kg), custo_medio: Number(p.custo_medio) > 0 ? decimalBR(p.custo_medio) : '', preco_venda: decimalBR(p.preco_venda), ativo: p.ativo }); setErro('') }}>Editar</button>
                     <button className="botao-sec botao-perigo" type="button" onClick={() => excluir(p)}>Excluir</button>
                   </div></td>}
                 </tr>
               )
             })}
-            {lista.length === 0 && <tr><td colSpan={gerenciar ? 8 : 7} className="vazio">{produtos.length === 0 ? 'Nenhum produto cadastrado ainda.' : 'Nenhum produto encontrado.'}</td></tr>}
+            {lista.length === 0 && <tr><td colSpan={gerenciar ? 10 : 9} className="vazio">{produtos.length === 0 ? 'Nenhum produto cadastrado ainda.' : 'Nenhum produto encontrado.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -366,7 +387,9 @@ function LancEstoque({ filial, produtos, podeLancar, recarregar, irProdutos }: {
   const [existentes, setExistentes] = useState<Record<number, number>>({})
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const [filtro, setFiltro] = useState('')
   const ativos = produtos.filter((p) => p.ativo)
+  const visiveis = ativos.filter((p) => casa(p, filtro))
 
   async function carregar() {
     const { data: linhas } = await supabase.from('hort_contagens').select('produto_id, quantidade').eq('filial_id', filial.id).eq('data', data)
@@ -409,15 +432,21 @@ function LancEstoque({ filial, produtos, podeLancar, recarregar, irProdutos }: {
     <form className="cartao form" onSubmit={salvar} noValidate>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div><h3>Fechamento do estoque</h3><p>Conte o que sobrou no fim do dia. Deixe em branco o que não foi contado.</p></div>
-        <div className="campo curto"><label htmlFor="c-data">Data</label>
-          <input id="c-data" type="date" value={data} max={hojeISO()} onChange={(e) => setData(e.target.value)} /></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="campo"><label htmlFor="c-busca">Buscar</label>
+            <input id="c-busca" placeholder="Nome ou código…" value={filtro} onChange={(e) => setFiltro(e.target.value)} /></div>
+          <div className="campo curto"><label htmlFor="c-data">Data</label>
+            <input id="c-data" type="date" value={data} max={hojeISO()} onChange={(e) => setData(e.target.value)} /></div>
+        </div>
       </div>
+      <p className="kpi-nota">{Object.keys(valores).filter((k) => (valores[Number(k)] ?? '').trim() !== '').length} de {ativos.length} produtos preenchidos. A busca só filtra a lista; o que já foi digitado continua guardado.</p>
       <div className="tabela-box">
         <table>
-          <thead><tr><th>Produto</th><th style={{ width: 200 }}>Quantidade</th></tr></thead>
+          <thead><tr><th>Código</th><th>Produto</th><th style={{ width: 200 }}>Quantidade</th></tr></thead>
           <tbody>
-            {ativos.map((p) => (
+            {visiveis.map((p) => (
               <tr key={p.id}>
+                <td className="kpi-nota">{p.codigo_interno ?? '—'}</td>
                 <td><label htmlFor={`q-${p.id}`}><strong>{p.nome}</strong>{p.tipo && <> <span className="kpi-nota">{p.tipo}</span></>}</label></td>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -429,6 +458,7 @@ function LancEstoque({ filial, produtos, podeLancar, recarregar, irProdutos }: {
                 </td>
               </tr>
             ))}
+            {visiveis.length === 0 && <tr><td colSpan={3} className="vazio">Nenhum produto encontrado.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -445,8 +475,15 @@ function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { f
   const [lista, setLista] = useState<Perda[]>([])
   const [form, setForm] = useState({ data: hojeISO(), produto_id: '', quantidade: '', motivo: 'estragado', observacao: '' })
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+  const [busca, setBusca] = useState('')
   const porId = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])), [produtos])
   const ativos = produtos.filter((p) => p.ativo)
+  const opcoes = ativos.filter((p) => casa(p, busca) || String(p.id) === form.produto_id)
+  function buscar(t: string) {
+    setBusca(t)
+    const exato = ativos.find((p) => p.codigo_interno === t.trim() || (p.codigos_extra ?? []).includes(t.trim()))
+    if (exato) setForm((f) => ({ ...f, produto_id: String(exato.id) }))
+  }
   const unidade = porId[Number(form.produto_id)]?.unidade ?? 'kg'
 
   async function carregar() {
@@ -470,6 +507,7 @@ function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { f
     await supabase.rpc('registrar_atividade', { p_aplicacao: 'estoque_hort', p_acao: 'lancou_perda_hort', p_filial_id: filial.id, p_detalhes: { produto: nomeProduto(porId[Number(form.produto_id)]), quantidade: q, motivo: form.motivo } })
     setMsg({ tipo: 'ok', texto: `Perda lançada: ${qtd(q, unidade)} de ${nomeProduto(porId[Number(form.produto_id)])}.` })
     setForm({ ...form, produto_id: '', quantidade: '', observacao: '' })
+    setBusca('')
     carregar()
     recarregar()
   }
@@ -496,10 +534,12 @@ function LancPerdas({ filial, produtos, podeLancar, gerenciar, recarregar }: { f
             <div className="form-linha">
               <div className="campo curto"><label htmlFor="pd-data">Data</label>
                 <input id="pd-data" type="date" value={form.data} max={hoje} onChange={(e) => setForm({ ...form, data: e.target.value })} /></div>
+              <div className="campo curto"><label htmlFor="pd-busca">Código ou nome</label>
+                <input id="pd-busca" placeholder="Ex.: 604 ou tomate" value={busca} onChange={(e) => buscar(e.target.value)} /></div>
               <div className="campo"><label htmlFor="pd-prod">Produto</label>
                 <select id="pd-prod" value={form.produto_id} onChange={(e) => setForm({ ...form, produto_id: e.target.value })}>
-                  <option value="">Escolha…</option>
-                  {ativos.map((p) => <option key={p.id} value={p.id}>{nomeProduto(p)}</option>)}
+                  <option value="">{opcoes.length ? `Escolha… (${opcoes.length})` : 'Nenhum encontrado'}</option>
+                  {opcoes.map((p) => <option key={p.id} value={p.id}>{p.codigo_interno ? `${p.codigo_interno} · ` : ''}{nomeProduto(p)}</option>)}
                 </select></div>
               <div className="campo curto"><label htmlFor="pd-qtd">Quantidade ({UNIDADE[unidade]})</label>
                 <input id="pd-qtd" inputMode="decimal" value={form.quantidade} onChange={(e) => setForm({ ...form, quantidade: e.target.value })} /></div>
