@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import PainelTI from './PainelTI'
@@ -57,6 +58,8 @@ export default function Chamados() {
 
   // vindo do QR / ficha do equipamento: abre o formulário já com o equipamento
   useEffect(() => {
+    const ch = Number(busca.get('chamado'))
+    if (ch) { setAberto(ch); const q = new URLSearchParams(busca); q.delete('chamado'); setBusca(q, { replace: true }) }
     const eq = Number(busca.get('eq'))
     if (busca.get('novo') && eq) {
       supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo').eq('id', eq).maybeSingle().then(({ data }) => {
@@ -346,6 +349,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
         <button className="botao-sec" type="button" onClick={onFechar}>Fechar</button>
       </div>
       {equipamento && <Link to={`/area/patrimonio?eq=${encodeURIComponent(equipamento.plaqueta)}`} className="linha-tom" style={{ color: 'var(--texto)' }}><span style={{ fontSize: 22 }}>🏷️</span><span><strong>{nomeEquip(equipamento)}</strong><br /><span className="kpi-nota">Ver ficha, histórico e despesas</span></span></Link>}
+      {c.filial_id && <ReservaNoChamado chamado={c.id} tipoEquip={equipamento?.tipo} encerrado={['resolvido', 'cancelado'].includes(c.status)} onMudou={onMudou} />}
       <p style={{ whiteSpace: 'pre-wrap', color: 'var(--texto-2)' }}>{c.descricao}</p>
 
       {equipe && (

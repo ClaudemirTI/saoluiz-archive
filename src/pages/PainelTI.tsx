@@ -1,3 +1,4 @@
+import { MobilizadosAgora } from '../ti/Mobilizacao'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
@@ -204,6 +205,8 @@ export default function PainelTI() {
           </ul>
         </div>
       </div>
+
+      <MobilizadosAgora filiais={filiais} />
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <h2 className="grupo-titulo" style={{ margin: 0 }}>Equipamentos que mais dão trabalho</h2>

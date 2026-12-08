@@ -5,6 +5,7 @@ import { readSheet } from 'read-excel-file/browser'
 import { supabase, NOME_NIVEL, NOME_PAPEL, type Papel } from '../supabase'
 import { useAuth } from '../auth'
 import { hojeISO } from '../hort/comum'
+import { CoberturaFicha } from '../ti/Mobilizacao'
 
 // Patrimônio de TI · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -13,6 +14,7 @@ interface Equip {
   id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; numero_serie: string | null; descricao: string | null
   filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
+  mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
 }
 interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
 interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
@@ -28,7 +30,7 @@ export const TIPOS: Record<string, { nome: string; icone: string }> = {
   outro: { nome: 'Outro', icone: '📦' },
 }
 const SITUACAO: Record<string, { nome: string; tom: string }> = {
-  em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva', tom: '' }, manutencao: { nome: 'Em manutenção', tom: 'tom-espera' }, baixado: { nome: 'Baixado', tom: 'tom-recusa' },
+  em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva', tom: '' }, manutencao: { nome: 'Em manutenção', tom: 'tom-espera' }, baixado: { nome: 'Baixado', tom: 'tom-recusa' }, mobilizado: { nome: 'Mobilizado', tom: 'tom-espera' },
 }
 const STATUS_CH: Record<string, string> = { aberto: 'Aberto', em_andamento: 'Em andamento', aguardando: 'Aguardando', resolvido: 'Resolvido', cancelado: 'Cancelado' }
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -287,12 +289,14 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {podeChamado && e.situacao !== 'baixado' && <button type="button" className="botao" onClick={() => navigate(`/area/ti?novo=1&eq=${e.id}`)}>🛠️ Abrir chamado</button>}
         {gerenciar && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'editar' ? '' : 'editar')}>Editar</button>}
-        {gerenciar && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'mover' ? '' : 'mover')}>Mover / situação</button>}
+        {gerenciar && e.situacao !== 'mobilizado' && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'mover' ? '' : 'mover')}>Mover / situação</button>}
         {podeDespesa && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'despesa' ? '' : 'despesa')}>+ Despesa</button>}
       </div>
       {modo === 'editar' && <FormEquip filiais={filiais} setores={setores} atual={e} fechar={() => setModo('')} salvo={() => { setModo(''); recarregar() }} />}
       {modo === 'mover' && <Mover e={e} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} />}
       {modo === 'despesa' && <NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} />}
+
+      {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
         <div className={`cartao linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`} style={{ display: 'grid', gap: 6 }}>
@@ -392,7 +396,7 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
       <div className="form-linha">
         <div className="campo"><label htmlFor="mv-f">Filial</label><select id="mv-f" value={filial} onChange={(x) => setFilial(x.target.value)}>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
         <div className="campo"><label htmlFor="mv-s">Setor</label><select id="mv-s" value={setor} onChange={(x) => setSetor(x.target.value)}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
-        <div className="campo"><label htmlFor="mv-sit">Situação</label><select id="mv-sit" value={situacao} onChange={(x) => setSituacao(x.target.value)}>{Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
+        <div className="campo"><label htmlFor="mv-sit">Situação</label><select id="mv-sit" value={situacao} onChange={(x) => setSituacao(x.target.value)}>{Object.entries(SITUACAO).filter(([k]) => k !== 'mobilizado' || situacao === 'mobilizado').map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
       </div>
       <div className="campo"><label htmlFor="mv-m">Motivo</label><input id="mv-m" placeholder="Ex.: levado para conserto; trocado de caixa; quebrado sem conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
