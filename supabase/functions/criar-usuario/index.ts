@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
-const PAPEIS = ["master", "diretor", "gestor", "financeiro", "contabilidade", "controladoria", "gerente_loja", "rh", "dp", "ti", "comprador", "lider_hort", "conferente"];
+const PAPEIS = ["master", "diretor", "gestor", "financeiro", "contabilidade", "controladoria", "gerente_loja", "rh", "dp", "ti", "comprador", "lider_hort", "lancador_nf", "conferente"];
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

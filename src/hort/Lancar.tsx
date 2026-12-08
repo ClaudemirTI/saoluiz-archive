@@ -19,7 +19,9 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
   filial: Filial; produtos: Produto[]; estoque: Record<number, Estoque>; podeLancar: boolean; recarregar: () => void; modoInicial?: Modo; verLancamentos: () => void
 }) {
   const { usuario, simulando } = useAuth()
-  const [modo, setModo] = useState<Modo>(modoInicial ?? 'estoque')
+  // Lançador de NF só lança perdas (que vão para aprovação como as do líder)
+  const soPerdas = usuario?.papel === 'lancador_nf'
+  const [modo, setModo] = useState<Modo>(soPerdas ? 'perda' : modoInicial ?? 'estoque')
   const [data, setData] = useState(hojeISO())
   const [carrinhos, setCarrinhos] = useState<Record<Modo, Item[]>>({ estoque: [], perda: [], pedido: [] })
   const [busca, setBusca] = useState('')
@@ -169,7 +171,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
   return (
     <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="O que lançar">
-        {MODOS.map((m) => (
+        {MODOS.filter((m) => !soPerdas || m.id === 'perda').map((m) => (
           <button key={m.id} type="button" className={`nivel-btn${modo === m.id ? ' ativo' : ''}`} onClick={() => setModo(m.id)} style={{ height: 44, fontSize: 15 }}>
             {m.nome}{carrinhos[m.id].length ? ` (${carrinhos[m.id].length})` : ''}
           </button>

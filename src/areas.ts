@@ -40,6 +40,16 @@ export const AREAS: Area[] = [
     pronta: true,
   },
   {
+    id: 'entrada_nf',
+    nome: 'Entrada de NF',
+    grupo: 'Operação',
+    pais: ['hortifruti'],
+    resumo: 'Lançar NF-e pelo XML ou nota de produtor rural; só NF movimenta o estoque',
+    previsto: ['XML da NF-e: filial, fornecedor, itens e preços lidos sozinhos', 'Produtor rural: lançamento manual com foto da nota', 'Atualiza estoque e custo médio'],
+    icone: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4',
+    pronta: true,
+  },
+  {
     id: 'recebimento',
     nome: 'Recebimento',
     grupo: 'Operação',
