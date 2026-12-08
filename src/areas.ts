@@ -133,10 +133,10 @@ export const AREAS: Area[] = [
   },
   {
     id: 'patrimonio',
-    nome: 'Patrimônio de TI',
+    nome: 'Patrimônio São Luiz',
     grupo: 'Administrativo',
     pais: ['ti'],
-    resumo: 'Equipamentos com plaqueta e QR, histórico, despesas e chamados de cada um',
+    resumo: 'Acervo por filial com plaqueta e QR, Estoque TI (reservas), histórico, despesas e chamados',
     previsto: ['Cadastro e importação por planilha', 'Etiquetas com QR Code', 'Histórico de movimentação e manutenção', 'Despesas por equipamento'],
     icone: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2h-2zM18 14h2v2h-2z',
     pronta: true,

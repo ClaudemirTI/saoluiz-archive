@@ -122,3 +122,23 @@ export function MobilizadosAgora({ filiais }: { filiais: { id: number; codigo: s
     </div>
   )
 }
+
+// Painel da TI: resumo do Estoque TI (reservas disponíveis por tipo)
+export function EstoqueTIResumo() {
+  const [r, setR] = useState<{ tipo: string; situacao: string }[]>([])
+  useEffect(() => {
+    supabase.from('ti_equipamentos').select('tipo, situacao').in('situacao', ['reserva', 'mobilizado', 'manutencao']).then(({ data }) => setR((data as { tipo: string; situacao: string }[]) ?? []))
+  }, [])
+  const res = r.filter((x) => x.situacao === 'reserva')
+  const porTipo = Object.entries(res.reduce<Record<string, number>>((a, x) => { a[x.tipo] = (a[x.tipo] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1])
+  const NOMES: Record<string, string> = { computador: 'Computador', notebook: 'Notebook', monitor: 'Monitor', impressora: 'Impressora', impressora_etiqueta: 'Impr. etiqueta', pdv: 'PDV', balanca: 'Balança', coletor: 'Coletor', celular: 'Celular', tablet: 'Tablet', camera: 'Câmera', dvr: 'DVR', roteador: 'Roteador', switch: 'Switch', nobreak: 'Nobreak', servidor: 'Servidor', leitor: 'Leitor', outro: 'Outro' }
+  return (
+    <Link to="/area/patrimonio?aba=estoque" className="cartao cartao-link" style={{ color: 'inherit' }}>
+      <div><h3>📦 Estoque TI</h3><p>{res.length} reserva(s) disponível(is) · {r.filter((x) => x.situacao === 'mobilizado').length} mobilizada(s) · {r.filter((x) => x.situacao === 'manutencao').length} em conserto</p></div>
+      {porTipo.length > 0 ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{porTipo.map(([t, n]) => <span key={t} className="etiqueta ativo">{NOMES[t] ?? t}: {n}</span>)}</div>
+      ) : <span className="kpi-nota">Nenhuma reserva cadastrada. Marque equipamentos como "Reserva" no Patrimônio.</span>}
+      <span className="estado">Abrir Estoque TI →</span>
+    </Link>
+  )
+}

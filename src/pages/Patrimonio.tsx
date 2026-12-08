@@ -8,7 +8,7 @@ import { hojeISO } from '../hort/comum'
 import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 
-// Patrimônio de TI · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
+// Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
 interface Setor { id: number; nome: string; ativo: boolean }
 interface Equip {
@@ -46,7 +46,7 @@ export default function Patrimonio() {
   const { nivel, minhasFiliais, simulando } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const gerenciar = nivel('patrimonio') === 'gerenciar'
-  const [aba, setAba] = useState<'lista' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>('lista')
+  const [aba, setAba] = useState<'lista' | 'estoque' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>(busca.get('aba') === 'estoque' ? 'estoque' : 'lista')
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [setores, setSetores] = useState<Setor[]>([])
   const [equips, setEquips] = useState<Equip[]>([])
@@ -91,14 +91,14 @@ export default function Patrimonio() {
   }
 
   const ABAS = gerenciar
-    ? [['lista', 'Equipamentos'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
-    : [['lista', 'Equipamentos']] as const
+    ? [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
+    : [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI']] as const
 
   return (
     <>
       <header className="cabecalho">
         <span>TI › seu acesso: {NOME_NIVEL[nivel('patrimonio')]}</span>
-        <h1>Patrimônio de <em>TI</em></h1>
+        <h1>Patrimônio <em>São Luiz</em></h1>
       </header>
       <nav className="abas" aria-label="Patrimônio">
         {ABAS.map(([id, nome]) => (
@@ -108,6 +108,7 @@ export default function Patrimonio() {
         ))}
       </nav>
       {aba === 'lista' && <Lista equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} carregando={carregando} abrir={abrir} recarregar={carregar} />}
+      {aba === 'estoque' && <EstoqueTI equips={equips} nomeFilial={nomeFilial} carregando={carregando} abrir={abrir} />}
       {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}
       {aba === 'etiquetas' && gerenciar && <Etiquetas equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} />}
       {aba === 'setores' && gerenciar && <Setores setores={setores} recarregar={carregar} />}
@@ -125,13 +126,15 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [filial, setFilial] = useState('')
   const [setor, setSetor] = useState('')
   const [tipo, setTipo] = useState('')
-  const [situacao, setSituacao] = useState('ativos')
+  const [situacao, setSituacao] = useState('acervo')
   const [novo, setNovo] = useState(false)
   const t = semAcento(texto)
   const lista = equips.filter((e) =>
     (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
     && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
-    && (situacao === 'todos' || (situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
+    && (situacao === 'todos' || (situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
+  const conta = (id: number) => equips.filter((e) => e.filial_id === id && !['baixado', 'reserva'].includes(e.situacao)).length
+  const grupos = filiais.map((f) => ({ f, itens: lista.filter((e) => e.filial_id === f.id) })).filter((g) => g.itens.length > 0)
 
   return (
     <>
@@ -139,25 +142,30 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
         {gerenciar && !novo && <button type="button" className="botao" onClick={() => setNovo(true)}>+ Novo equipamento</button>}
         <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
           <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
-        <div className="campo curto"><label htmlFor="p-fil">Filial</label>
-          <select id="p-fil" value={filial} onChange={(e) => setFilial(e.target.value)}><option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="p-set">Setor</label>
           <select id="p-set" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Todos</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="p-tipo">Tipo</label>
           <select id="p-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="p-sit">Situação</label>
           <select id="p-sit" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
-            <option value="ativos">Ativos (sem baixados)</option><option value="todos">Todos</option>
+            <option value="acervo">Acervo (sem reservas e baixados)</option><option value="ativos">Ativos (com reservas)</option><option value="todos">Todos</option>
             {Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
           </select></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filial">
+        <button type="button" className={`nivel-btn${filial === '' ? ' ativo' : ''}`} onClick={() => setFilial('')}>Todas as filiais</button>
+        {filiais.map((f) => <button key={f.id} type="button" className={`nivel-btn${filial === String(f.id) ? ' ativo' : ''}`} onClick={() => setFilial(String(f.id))}>{f.codigo} · {f.nome} <span className="kpi-nota">({conta(f.id)})</span></button>)}
       </div>
       {novo && <FormEquip filiais={filiais} setores={setores} fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
       <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
         <p className="kpi-nota">{equips.length === 0 ? (gerenciar ? 'Nenhum equipamento ainda. Cadastre ou importe uma planilha.' : 'Nenhum equipamento do seu setor cadastrado ainda.') : 'Nada encontrado com esses filtros.'}</p>
       ) : (
+        grupos.map((g) => (
+        <section key={g.f.id} style={{ display: 'grid', gap: 8 }} aria-label={`Filial ${g.f.codigo}`}>
+        <h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>{g.f.codigo} · {g.f.nome} <span className="kpi-nota">· {g.itens.length} equipamento(s)</span></h2>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-          {lista.map((e) => (
+          {g.itens.map((e) => (
             <li key={e.id}>
               <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`}
                 style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
@@ -171,6 +179,8 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
             </li>
           ))}
         </ul>
+        </section>
+        ))
       )}
     </>
   )
@@ -285,7 +295,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
   return (
     <>
       <header className="cabecalho">
-        <span><button type="button" onClick={voltar} style={{ background: 'none', border: 0, padding: 0, color: 'var(--acento-texto)', font: 'inherit', cursor: 'pointer' }}>Patrimônio de TI</button> › plaqueta {e.plaqueta}</span>
+        <span><button type="button" onClick={voltar} style={{ background: 'none', border: 0, padding: 0, color: 'var(--acento-texto)', font: 'inherit', cursor: 'pointer' }}>Patrimônio São Luiz</button> › plaqueta {e.plaqueta}</span>
         <h1>{TIPOS[e.tipo]?.icone} {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome} <em>· {e.plaqueta}</em></h1>
       </header>
 
@@ -741,7 +751,7 @@ function Setores({ setores, recarregar }: { setores: Setor[]; recarregar: () => 
       {souMaster && (
         <section className="cartao" style={{ gap: 10 }}>
           <h3>Quem vê o quê</h3>
-          <p>Equipe de TI, diretoria, gestor e gerente já veem todos os setores das suas filiais. Para as outras pessoas, marque os setores delas: elas passam a ver os equipamentos e os chamados desses setores (precisam ter acesso "Ver" no Patrimônio de TI).</p>
+          <p>Equipe de TI, diretoria, gestor e gerente já veem todos os setores das suas filiais. Para as outras pessoas, marque os setores delas: elas passam a ver os equipamentos e os chamados desses setores (precisam ter acesso "Ver" no Patrimônio São Luiz).</p>
           {ok && <div className="aviso aviso-ok" role="status">{ok}</div>}
           {pessoas.length === 0 ? <p className="kpi-nota">Nenhuma pessoa para configurar.</p> : (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
@@ -781,5 +791,43 @@ function NoTerceiro({ e, gerenciar, simulando, feito }: { e: Equip; gerenciar: b
         {t?.telefone && <><br /><span className="kpi-nota">Contato: {t.telefone}</span></>}</span>
       {gerenciar && <button type="button" className="botao-sec" onClick={retornou}>↩️ Retornou</button>}
     </div>
+  )
+}
+
+// Estoque TI: reservas / retaguarda (sempre no setor TI), o que está emprestado e o que está em conserto
+function EstoqueTI({ equips, nomeFilial, carregando, abrir }: { equips: Equip[]; nomeFilial: Record<number, string>; carregando: boolean; abrir: (p: string) => void }) {
+  const reservas = equips.filter((e) => e.situacao === 'reserva')
+  const mobil = equips.filter((e) => e.situacao === 'mobilizado')
+  const conserto = equips.filter((e) => e.situacao === 'manutencao')
+  const porTipo = Object.entries(reservas.reduce<Record<string, Equip[]>>((a, e) => { (a[e.tipo] ??= []).push(e); return a }, {})).sort((a, b) => b[1].length - a[1].length)
+  const item = (e: Equip, extra: string) => (
+    <li key={e.id}>
+      <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`} style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer' }}>
+        <span style={{ fontSize: 26 }} aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span>
+        <span style={{ display: 'grid', gap: 2, minWidth: 0 }}><strong>{e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome}</strong><span className="kpi-nota">{extra}</span></span>
+      </button>
+    </li>
+  )
+  const lista = { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' } as const
+  if (carregando) return <p className="kpi-nota">Carregando…</p>
+  return (
+    <>
+      <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+        <div className="cartao"><span className="kpi-rotulo">Disponível no TI</span><span className="kpi-valor">{reservas.length}</span><span className="kpi-nota">reservas / retaguarda</span></div>
+        <div className="cartao"><span className="kpi-rotulo">Mobilizado</span><span className="kpi-valor">{mobil.length}</span><span className="kpi-nota">cobrindo chamados</span></div>
+        <div className="cartao"><span className="kpi-rotulo">Em conserto</span><span className="kpi-valor">{conserto.length}</span><span className="kpi-nota">interno ou terceiros</span></div>
+      </section>
+      <p className="acessos-nota" style={{ margin: 0 }}>Todo equipamento marcado como <strong>Reserva</strong> fica no setor TI e aparece aqui. Para mandar uma reserva cobrir outra filial, use <strong>🔁 Mobilizar reserva</strong> dentro do chamado.</p>
+      {porTipo.length === 0 ? <p className="kpi-nota">Nenhuma reserva no Estoque TI.</p> : porTipo.map(([tipo, itens]) => (
+        <section key={tipo} style={{ display: 'grid', gap: 8 }}>
+          <h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>{TIPOS[tipo]?.icone} {TIPOS[tipo]?.nome ?? tipo} <span className="kpi-nota">· {itens.length} disponível(is)</span></h2>
+          <ul style={lista}>{itens.map((e) => item(e, `guardado em ${nomeFilial[e.filial_id] ?? '—'}`))}</ul>
+        </section>
+      ))}
+      {mobil.length > 0 && <section style={{ display: 'grid', gap: 8 }}><h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>🔁 Mobilizados agora</h2>
+        <ul style={lista}>{mobil.map((e) => item(e, `em ${nomeFilial[e.filial_id] ?? '—'}${e.mobilizado_chamado_id ? ` · chamado #${e.mobilizado_chamado_id}` : ''}`))}</ul></section>}
+      {conserto.length > 0 && <section style={{ display: 'grid', gap: 8 }}><h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>🔧 Em conserto</h2>
+        <ul style={lista}>{conserto.map((e) => item(e, `${nomeFilial[e.filial_id] ?? '—'}${e.terceiro_id ? ' · com terceiro' : ' · conserto interno'}`))}</ul></section>}
+    </>
   )
 }

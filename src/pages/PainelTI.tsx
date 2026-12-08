@@ -1,4 +1,4 @@
-import { MobilizadosAgora } from '../ti/Mobilizacao'
+import { MobilizadosAgora, EstoqueTIResumo } from '../ti/Mobilizacao'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
@@ -206,6 +206,7 @@ export default function PainelTI() {
         </div>
       </div>
 
+      <EstoqueTIResumo />
       <MobilizadosAgora filiais={filiais} />
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
