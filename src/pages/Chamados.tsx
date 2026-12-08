@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 
@@ -14,7 +15,12 @@ interface Chamado {
   responsavel_id: string | null
   criado_em: string
   atualizado_em: string
+  equipamento_id: number | null
+  setor_id: number | null
 }
+interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null }
+interface Setor { id: number; nome: string; ativo: boolean }
+const nomeEquip = (e?: EquipResumo) => (e ? `${e.plaqueta} · ${[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo}` : '')
 interface Mensagem { id: number; autor_id: string; texto: string; criado_em: string }
 interface Filial { id: number; codigo: string; nome: string; cidade: string }
 
@@ -41,15 +47,36 @@ export default function Chamados() {
   const [carregando, setCarregando] = useState(true)
   const [novo, setNovo] = useState(false)
   const [aberto, setAberto] = useState<number | null>(null)
+  const [busca, setBusca] = useSearchParams()
+  const [equips, setEquips] = useState<Record<number, EquipResumo>>({})
+  const [setores, setSetores] = useState<Setor[]>([])
+  const [equipNovo, setEquipNovo] = useState<EquipResumo | null>(null)
+
+  // vindo do QR / ficha do equipamento: abre o formulário já com o equipamento
+  useEffect(() => {
+    const eq = Number(busca.get('eq'))
+    if (busca.get('novo') && eq) {
+      supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo').eq('id', eq).maybeSingle().then(({ data }) => {
+        setEquipNovo((data as EquipResumo) ?? null)
+        setNovo(true)
+        const q = new URLSearchParams(busca); q.delete('novo'); q.delete('eq'); setBusca(q, { replace: true })
+      })
+    }
+  }, [])
 
   async function carregar() {
     const { data } = await supabase
       .from('chamados')
-      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em')
+      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id')
       .order('atualizado_em', { ascending: false })
       .limit(300)
     const l = (data as Chamado[]) ?? []
     setLista(l)
+    const eqIds = [...new Set(l.map((c) => c.equipamento_id).filter(Boolean))] as number[]
+    if (eqIds.length) {
+      const { data: eqs } = await supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo').in('id', eqIds)
+      setEquips(Object.fromEntries(((eqs as EquipResumo[]) ?? []).map((x) => [x.id, x])))
+    }
     const ids = [...new Set(l.flatMap((c) => [c.solicitante_id, c.responsavel_id]).filter(Boolean))] as string[]
     if (ids.length) {
       const { data: n } = await supabase.rpc('nomes_chamado', { p_ids: ids })
@@ -61,6 +88,7 @@ export default function Chamados() {
   useEffect(() => {
     carregar()
     supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).order('codigo').then(({ data }) => setFiliais((data as Filial[]) ?? []))
+    supabase.from('setores').select('id, nome, ativo').order('nome').then(({ data }) => setSetores((data as Setor[]) ?? []))
     if (equipe) supabase.rpc('listar_equipe_ti').then(({ data }) => setTime((data as { id: string; nome_completo: string }[]) ?? []))
   }, [equipe])
 
@@ -73,7 +101,7 @@ export default function Chamados() {
   return (
     <>
       <header className="cabecalho">
-        <span>{equipe ? 'Equipe de TI: todos os chamados' : 'Seus chamados'} · {qtdAbertos} em aberto</span>
+        <span>{equipe ? 'Equipe de TI: todos os chamados' : 'Seus chamados e os do seu setor'} · {qtdAbertos} em aberto</span>
         <h1>Chamados de TI</h1>
       </header>
 
@@ -85,10 +113,10 @@ export default function Chamados() {
             </button>
           ))}
         </nav>
-        <button className="botao" type="button" onClick={() => setNovo(!novo)}>{novo ? 'Fechar' : '+ Abrir chamado'}</button>
+        <button className="botao" type="button" onClick={() => { setNovo(!novo); setEquipNovo(null) }}>{novo ? 'Fechar' : '+ Abrir chamado'}</button>
       </div>
 
-      {novo && <NovoChamado filiais={filiais} onCriado={(id) => { setNovo(false); carregar(); setAberto(id) }} />}
+      {novo && <NovoChamado filiais={filiais} setores={setores} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} />}
 
       <div className="tabela-box">
         <table>
@@ -103,6 +131,7 @@ export default function Chamados() {
                 <td><strong>#{c.id}</strong></td>
                 <td>
                   <button type="button" className="link-linha" onClick={(e) => { e.stopPropagation(); setAberto(aberto === c.id ? null : c.id) }}>{c.titulo}</button>
+                  {c.equipamento_id && equips[c.equipamento_id] && <><br /><span className="kpi-nota">🏷️ {nomeEquip(equips[c.equipamento_id])}</span></>}
                 </td>
                 <td>{CATEGORIAS[c.categoria]}</td>
                 <td><span className={`etiqueta prio-${c.prioridade}`}>{PRIORIDADES[c.prioridade]}</span></td>
@@ -124,6 +153,8 @@ export default function Chamados() {
           time={time}
           filiais={filiais}
           nomes={nomes}
+          equipamento={equips[lista.find((c) => c.id === aberto)!.equipamento_id ?? 0]}
+          setor={setores.find((s) => s.id === lista.find((c) => c.id === aberto)!.setor_id)?.nome}
           onMudou={carregar}
           onFechar={() => setAberto(null)}
         />
@@ -132,7 +163,8 @@ export default function Chamados() {
   )
 }
 
-function NovoChamado({ filiais, onCriado }: { filiais: Filial[]; onCriado: (id: number) => void }) {
+function NovoChamado({ filiais, setores, equipamento, onCriado }: { filiais: Filial[]; setores: Setor[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
+  const [setor, setSetor] = useState('')
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState('computador')
   const [prioridade, setPrioridade] = useState('media')
@@ -150,6 +182,7 @@ function NovoChamado({ filiais, onCriado }: { filiais: Filial[]; onCriado: (id: 
     const { data, error } = await supabase.rpc('abrir_chamado', {
       p_titulo: titulo, p_descricao: descricao, p_categoria: categoria, p_prioridade: prioridade,
       p_filial_id: filial ? Number(filial) : null,
+      p_equipamento_id: equipamento?.id ?? null, p_setor_id: setor ? Number(setor) : null,
     })
     setEnviando(false)
     if (error) { setErro('Não foi possível abrir o chamado. Tente de novo.'); return }
@@ -159,6 +192,7 @@ function NovoChamado({ filiais, onCriado }: { filiais: Filial[]; onCriado: (id: 
   return (
     <form className="cartao form" onSubmit={enviar} noValidate>
       <h3>Novo chamado</h3>
+      {equipamento && <div className="linha-tom tom-ok"><span style={{ fontSize: 22 }}>🏷️</span><span><strong>Equipamento:</strong> {nomeEquip(equipamento)}<br /><span className="kpi-nota">A filial e o setor vêm do cadastro do equipamento.</span></span></div>}
       <div className="campo">
         <label htmlFor="ch-titulo">Assunto</label>
         <input id="ch-titulo" maxLength={120} placeholder="Ex.: Impressora do caixa 2 não imprime" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
@@ -176,13 +210,24 @@ function NovoChamado({ filiais, onCriado }: { filiais: Filial[]; onCriado: (id: 
             {Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
-        <div className="campo">
-          <label htmlFor="ch-filial">Filial</label>
-          <select id="ch-filial" value={filial} onChange={(e) => setFilial(e.target.value)}>
-            <option value="">Não se aplica</option>
-            {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
-          </select>
-        </div>
+        {!equipamento && (
+          <div className="campo">
+            <label htmlFor="ch-filial">Filial</label>
+            <select id="ch-filial" value={filial} onChange={(e) => setFilial(e.target.value)}>
+              <option value="">Não se aplica</option>
+              {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
+            </select>
+          </div>
+        )}
+        {!equipamento && (
+          <div className="campo">
+            <label htmlFor="ch-setor">Setor</label>
+            <select id="ch-setor" value={setor} onChange={(e) => setSetor(e.target.value)}>
+              <option value="">Não se aplica</option>
+              {setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+            </select>
+          </div>
+        )}
       </div>
       <div className="campo">
         <label htmlFor="ch-desc">Descrição</label>
@@ -201,11 +246,13 @@ interface DetalheProps {
   time: { id: string; nome_completo: string }[]
   filiais: Filial[]
   nomes: Record<string, string>
+  equipamento?: EquipResumo
+  setor?: string
   onMudou: () => void
   onFechar: () => void
 }
 
-function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, onMudou, onFechar }: DetalheProps) {
+function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, setor, onMudou, onFechar }: DetalheProps) {
   const [msgs, setMsgs] = useState<Mensagem[]>([])
   const [autores, setAutores] = useState<Record<string, string>>({})
   const [texto, setTexto] = useState('')
@@ -249,12 +296,13 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, onMudou, onFech
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
         <div>
           <span style={{ fontSize: 13, color: 'var(--apagado)', fontWeight: 600 }}>
-            #{c.id} · {CATEGORIAS[c.categoria]}{filial ? ` · ${filial.codigo} ${filial.nome}` : ''} · aberto por {nomes[c.solicitante_id] ?? '—'} em {quando(c.criado_em)}
+            #{c.id} · {CATEGORIAS[c.categoria]}{filial ? ` · ${filial.codigo} ${filial.nome}` : ''}{setor ? ` · ${setor}` : ''} · aberto por {nomes[c.solicitante_id] ?? '—'} em {quando(c.criado_em)}
           </span>
           <h3 style={{ marginTop: 6 }}>{c.titulo}</h3>
         </div>
         <button className="botao-sec" type="button" onClick={onFechar}>Fechar</button>
       </div>
+      {equipamento && <Link to={`/area/patrimonio?eq=${encodeURIComponent(equipamento.plaqueta)}`} className="linha-tom" style={{ color: 'var(--texto)' }}><span style={{ fontSize: 22 }}>🏷️</span><span><strong>{nomeEquip(equipamento)}</strong><br /><span className="kpi-nota">Ver ficha, histórico e despesas</span></span></Link>}
       <p style={{ whiteSpace: 'pre-wrap', color: 'var(--texto-2)' }}>{c.descricao}</p>
 
       {equipe && (

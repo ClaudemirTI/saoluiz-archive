@@ -1,0 +1,744 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import QRCode from 'qrcode'
+import { readSheet } from 'read-excel-file/browser'
+import { supabase, NOME_NIVEL, NOME_PAPEL, type Papel } from '../supabase'
+import { useAuth } from '../auth'
+
+// Patrimônio de TI · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
+interface Filial { id: number; codigo: string; nome: string }
+interface Setor { id: number; nome: string; ativo: boolean }
+interface Equip {
+  id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; numero_serie: string | null; descricao: string | null
+  filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
+  fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
+}
+interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
+interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
+interface ChamadoEq { id: number; titulo: string; status: string; prioridade: string; criado_em: string }
+
+export const TIPOS: Record<string, { nome: string; icone: string }> = {
+  computador: { nome: 'Computador', icone: '🖥️' }, notebook: { nome: 'Notebook', icone: '💻' }, monitor: { nome: 'Monitor', icone: '🖵' },
+  impressora: { nome: 'Impressora', icone: '🖨️' }, impressora_etiqueta: { nome: 'Impressora de etiqueta', icone: '🏷️' },
+  pdv: { nome: 'PDV / caixa', icone: '🧾' }, balanca: { nome: 'Balança', icone: '⚖️' }, coletor: { nome: 'Coletor', icone: '📟' },
+  celular: { nome: 'Celular', icone: '📱' }, tablet: { nome: 'Tablet', icone: '📱' }, camera: { nome: 'Câmera', icone: '📷' },
+  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' },
+  nobreak: { nome: 'Nobreak', icone: '🔋' }, servidor: { nome: 'Servidor', icone: '🗄️' }, leitor: { nome: 'Leitor de código', icone: '🔦' },
+  outro: { nome: 'Outro', icone: '📦' },
+}
+const SITUACAO: Record<string, { nome: string; tom: string }> = {
+  em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva', tom: '' }, manutencao: { nome: 'Em manutenção', tom: 'tom-espera' }, baixado: { nome: 'Baixado', tom: 'tom-recusa' },
+}
+const STATUS_CH: Record<string, string> = { aberto: 'Aberto', em_andamento: 'Em andamento', aguardando: 'Aguardando', resolvido: 'Resolvido', cancelado: 'Cancelado' }
+const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const dataBR = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—')
+const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+const urlEquip = (plaqueta: string) => `${window.location.origin}/area/patrimonio?eq=${encodeURIComponent(plaqueta)}`
+const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+const numeroBR = (s: string) => { const v = Number(String(s).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN }
+
+export default function Patrimonio() {
+  const { nivel, minhasFiliais, simulando } = useAuth()
+  const [busca, setBusca] = useSearchParams()
+  const gerenciar = nivel('patrimonio') === 'gerenciar'
+  const [aba, setAba] = useState<'lista' | 'importar' | 'etiquetas' | 'setores'>('lista')
+  const [filiais, setFiliais] = useState<Filial[]>([])
+  const [setores, setSetores] = useState<Setor[]>([])
+  const [equips, setEquips] = useState<Equip[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const plaquetaAberta = busca.get('eq')
+
+  async function carregar() {
+    const [f, s, e, minhas] = await Promise.all([
+      supabase.from('filiais').select('id, codigo, nome').eq('ativa', true).order('codigo'),
+      supabase.from('setores').select('*').order('nome'),
+      supabase.from('ti_equipamentos').select('*').order('plaqueta'),
+      minhasFiliais(),
+    ])
+    const ok = new Set(minhas)
+    setFiliais(((f.data as Filial[]) ?? []).filter((x) => ok.has(x.id)))
+    setSetores((s.data as Setor[]) ?? [])
+    setEquips((e.data as Equip[]) ?? [])
+    setCarregando(false)
+  }
+  useEffect(() => { carregar() }, [simulando])
+
+  const nomeFilial = useMemo(() => Object.fromEntries(filiais.map((f) => [f.id, `${f.codigo} · ${f.nome}`])), [filiais])
+  const nomeSetor = useMemo(() => Object.fromEntries(setores.map((s) => [s.id, s.nome])), [setores])
+  const aberto = plaquetaAberta ? equips.find((e) => e.plaqueta === plaquetaAberta) : undefined
+
+  function abrir(p: string | null) {
+    const q = new URLSearchParams(busca)
+    if (p) q.set('eq', p); else q.delete('eq')
+    setBusca(q)
+  }
+
+  if (plaquetaAberta) {
+    if (carregando) return <p className="kpi-nota">Carregando…</p>
+    if (!aberto) return (
+      <>
+        <header className="cabecalho"><span>TI › Patrimônio</span><h1>Plaqueta {plaquetaAberta}</h1></header>
+        <div className="aviso aviso-erro">Equipamento não encontrado, ou você não tem acesso a ele.</div>
+        <div><button type="button" className="botao-sec" onClick={() => abrir(null)}>Voltar à lista</button></div>
+      </>
+    )
+    return <Ficha e={aberto} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} voltar={() => abrir(null)} recarregar={carregar} />
+  }
+
+  const ABAS = gerenciar
+    ? [['lista', 'Equipamentos'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas']] as const
+    : [['lista', 'Equipamentos']] as const
+
+  return (
+    <>
+      <header className="cabecalho">
+        <span>TI › seu acesso: {NOME_NIVEL[nivel('patrimonio')]}</span>
+        <h1>Patrimônio de <em>TI</em></h1>
+      </header>
+      <nav className="abas" aria-label="Patrimônio">
+        {ABAS.map(([id, nome]) => (
+          <button key={id} type="button" className={`aba${aba === id ? ' ativo' : ''}`}
+            style={{ background: 'none', border: 0, borderBottom: `2px solid ${aba === id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
+            onClick={() => setAba(id)}>{nome}</button>
+        ))}
+      </nav>
+      {aba === 'lista' && <Lista equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} carregando={carregando} abrir={abrir} recarregar={carregar} />}
+      {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}
+      {aba === 'etiquetas' && gerenciar && <Etiquetas equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} />}
+      {aba === 'setores' && gerenciar && <Setores setores={setores} recarregar={carregar} />}
+    </>
+  )
+}
+
+// ---------- Lista ----------
+function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, carregando, abrir, recarregar }: {
+  equips: Equip[]; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>
+  gerenciar: boolean; carregando: boolean; abrir: (p: string) => void; recarregar: () => void
+}) {
+  const [texto, setTexto] = useState('')
+  const [filial, setFilial] = useState('')
+  const [setor, setSetor] = useState('')
+  const [tipo, setTipo] = useState('')
+  const [situacao, setSituacao] = useState('ativos')
+  const [novo, setNovo] = useState(false)
+  const t = semAcento(texto)
+  const lista = equips.filter((e) =>
+    (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
+    && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
+    && (situacao === 'todos' || (situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
+
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {gerenciar && !novo && <button type="button" className="botao" onClick={() => setNovo(true)}>+ Novo equipamento</button>}
+        <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
+          <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
+        <div className="campo curto"><label htmlFor="p-fil">Filial</label>
+          <select id="p-fil" value={filial} onChange={(e) => setFilial(e.target.value)}><option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="p-set">Setor</label>
+          <select id="p-set" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Todos</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="p-tipo">Tipo</label>
+          <select id="p-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="p-sit">Situação</label>
+          <select id="p-sit" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
+            <option value="ativos">Ativos (sem baixados)</option><option value="todos">Todos</option>
+            {Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
+          </select></div>
+      </div>
+      {novo && <FormEquip filiais={filiais} setores={setores} fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
+      <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
+      {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
+        <p className="kpi-nota">{equips.length === 0 ? (gerenciar ? 'Nenhum equipamento ainda. Cadastre ou importe uma planilha.' : 'Nenhum equipamento do seu setor cadastrado ainda.') : 'Nada encontrado com esses filtros.'}</p>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          {lista.map((e) => (
+            <li key={e.id}>
+              <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`}
+                style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
+                <span style={{ fontSize: 30, lineHeight: 1 }} aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span>
+                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                  <strong>{e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome}</strong>
+                  <span className="kpi-nota">{TIPOS[e.tipo]?.nome} · {nomeFilial[e.filial_id] ?? '—'}{e.setor_id ? ` · ${nomeSetor[e.setor_id]}` : ''}</span>
+                  <span className="tom-texto">{SITUACAO[e.situacao]?.nome}{e.responsavel ? ` · ${e.responsavel}` : ''}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+// ---------- Cadastro / edição ----------
+type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
+function FormEquip({ filiais, setores, atual, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; fechar: () => void; salvo: (plaqueta: string) => void }) {
+  const ini: FormDados = {
+    plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '',
+    descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
+    compra_data: atual?.compra_data ?? '', compra_valor: atual?.compra_valor != null ? String(atual.compra_valor).replace('.', ',') : '', compra_nota: atual?.compra_nota ?? '',
+    fornecedor: atual?.fornecedor ?? '', garantia_ate: atual?.garantia_ate ?? '', observacao: atual?.observacao ?? '',
+  }
+  const [f, setF] = useState(ini)
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const campo = (k: keyof FormDados, rotulo: string, props: Record<string, unknown> = {}, curto = false) => (
+    <div className={`campo${curto ? ' curto' : ''}`}><label htmlFor={`fe-${k}`}>{rotulo}</label>
+      <input id={`fe-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} /></div>
+  )
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    setErro('')
+    const plaqueta = f.plaqueta.trim().toUpperCase()
+    if (!plaqueta) { setErro('Informe o número da plaqueta.'); return }
+    if (!f.filial_id) { setErro('Escolha a filial.'); return }
+    const valor = f.compra_valor ? numeroBR(f.compra_valor) : null
+    if (valor != null && Number.isNaN(valor)) { setErro('Valor de compra inválido.'); return }
+    const dados = {
+      plaqueta, tipo: f.tipo, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.numero_serie.trim() || null,
+      descricao: f.descricao.trim() || null, responsavel: f.responsavel.trim() || null, compra_data: f.compra_data || null, compra_valor: valor,
+      compra_nota: f.compra_nota.trim() || null, fornecedor: f.fornecedor.trim() || null, garantia_ate: f.garantia_ate || null, observacao: f.observacao.trim() || null,
+      ...(atual ? {} : { filial_id: Number(f.filial_id), setor_id: f.setor_id ? Number(f.setor_id) : null }),
+    }
+    setSalvando(true)
+    const { error } = atual ? await supabase.from('ti_equipamentos').update(dados).eq('id', atual.id) : await supabase.from('ti_equipamentos').insert(dados)
+    setSalvando(false)
+    if (error) { setErro(error.code === '23505' ? 'Já existe um equipamento com essa plaqueta.' : 'Não foi possível salvar.'); return }
+    await supabase.rpc('registrar_atividade', { p_aplicacao: 'patrimonio', p_acao: atual ? 'editou_equipamento' : 'cadastrou_equipamento', p_detalhes: { plaqueta } })
+    salvo(plaqueta)
+  }
+
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>{atual ? `Editar ${atual.plaqueta}` : 'Novo equipamento'}</h3>
+      <div className="form-linha">
+        {campo('plaqueta', 'Nº da plaqueta', { placeholder: 'Ex.: 000123' }, true)}
+        <div className="campo"><label htmlFor="fe-tipo">Tipo</label>
+          <select id="fe-tipo" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}</select></div>
+        {campo('marca', 'Marca', {}, true)}
+        {campo('modelo', 'Modelo')}
+        {campo('numero_serie', 'Nº de série')}
+      </div>
+      {!atual && (
+        <div className="form-linha">
+          <div className="campo"><label htmlFor="fe-fil">Filial</label>
+            <select id="fe-fil" value={f.filial_id} onChange={(e) => setF({ ...f, filial_id: e.target.value })}><option value="">Escolha…</option>{filiais.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}</select></div>
+          <div className="campo"><label htmlFor="fe-set">Setor</label>
+            <select id="fe-set" value={f.setor_id} onChange={(e) => setF({ ...f, setor_id: e.target.value })}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+          {campo('responsavel', 'Responsável (opcional)')}
+        </div>
+      )}
+      {atual && <div className="form-linha">{campo('responsavel', 'Responsável (opcional)')}<p className="kpi-nota" style={{ alignSelf: 'center' }}>Para mudar filial, setor ou situação use "Mover / situação" (fica no histórico).</p></div>}
+      <div className="form-linha">
+        {campo('compra_data', 'Data da compra', { type: 'date' }, true)}
+        {campo('compra_valor', 'Valor (R$)', { inputMode: 'decimal' }, true)}
+        {campo('compra_nota', 'NF da compra', {}, true)}
+        {campo('fornecedor', 'Fornecedor')}
+        {campo('garantia_ate', 'Garantia até', { type: 'date' }, true)}
+      </div>
+      <div className="form-linha">{campo('descricao', 'Descrição (ex.: processador, memória, IP)')}{campo('observacao', 'Observação')}</div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        <button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button>
+      </div>
+    </form>
+  )
+}
+
+// ---------- Ficha do equipamento ----------
+function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
+  e: Equip; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
+}) {
+  const { nivel, simulando } = useAuth()
+  const navigate = useNavigate()
+  const podeChamado = nivel('ti') !== 'sem_acesso'
+  const podeDespesa = gerenciar || nivel('ti') === 'gerenciar'
+  const [movs, setMovs] = useState<Mov[]>([])
+  const [despesas, setDespesas] = useState<Despesa[]>([])
+  const [chamados, setChamados] = useState<ChamadoEq[]>([])
+  const [qr, setQr] = useState('')
+  const [modo, setModo] = useState<'' | 'editar' | 'mover' | 'despesa'>('')
+
+  async function carregar() {
+    const [m, d, c] = await Promise.all([
+      supabase.from('ti_movimentacoes').select('*').eq('equipamento_id', e.id).order('feito_em', { ascending: false }),
+      supabase.from('ti_despesas').select('*').eq('equipamento_id', e.id).order('data', { ascending: false }),
+      supabase.from('chamados').select('id, titulo, status, prioridade, criado_em').eq('equipamento_id', e.id).order('criado_em', { ascending: false }),
+    ])
+    setMovs((m.data as Mov[]) ?? []); setDespesas((d.data as Despesa[]) ?? []); setChamados((c.data as ChamadoEq[]) ?? [])
+  }
+  useEffect(() => { carregar(); QRCode.toDataURL(urlEquip(e.plaqueta), { margin: 1, width: 220 }).then(setQr) }, [e.id])
+
+  const total = despesas.reduce((s, d) => s + Number(d.valor), 0)
+  const pct = e.compra_valor ? (total / Number(e.compra_valor)) * 100 : null
+  const garantiaOk = e.garantia_ate && e.garantia_ate >= new Date().toISOString().slice(0, 10)
+  const local = (f: number | null, s: number | null) => `${f ? nomeFilial[f] ?? `filial ${f}` : '—'}${s ? ` · ${nomeSetor[s] ?? ''}` : ''}`
+
+  return (
+    <>
+      <header className="cabecalho">
+        <span><button type="button" onClick={voltar} style={{ background: 'none', border: 0, padding: 0, color: 'var(--acento-texto)', font: 'inherit', cursor: 'pointer' }}>Patrimônio de TI</button> › plaqueta {e.plaqueta}</span>
+        <h1>{TIPOS[e.tipo]?.icone} {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome} <em>· {e.plaqueta}</em></h1>
+      </header>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {podeChamado && e.situacao !== 'baixado' && <button type="button" className="botao" onClick={() => navigate(`/area/ti?novo=1&eq=${e.id}`)}>🛠️ Abrir chamado</button>}
+        {gerenciar && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'editar' ? '' : 'editar')}>Editar</button>}
+        {gerenciar && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'mover' ? '' : 'mover')}>Mover / situação</button>}
+        {podeDespesa && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'despesa' ? '' : 'despesa')}>+ Despesa</button>}
+      </div>
+      {modo === 'editar' && <FormEquip filiais={filiais} setores={setores} atual={e} fechar={() => setModo('')} salvo={() => { setModo(''); recarregar() }} />}
+      {modo === 'mover' && <Mover e={e} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} />}
+      {modo === 'despesa' && <NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} />}
+
+      <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+        <div className={`cartao linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`} style={{ display: 'grid', gap: 6 }}>
+          <span className="tom-texto" style={{ fontSize: 16 }}>{SITUACAO[e.situacao]?.nome}</span>
+          <span><strong>Local:</strong> {local(e.filial_id, e.setor_id)}</span>
+          <span><strong>Tipo:</strong> {TIPOS[e.tipo]?.nome}</span>
+          {e.numero_serie && <span><strong>Série:</strong> {e.numero_serie}</span>}
+          {e.responsavel && <span><strong>Responsável:</strong> {e.responsavel}</span>}
+          {e.descricao && <span><strong>Descrição:</strong> {e.descricao}</span>}
+          {e.observacao && <span className="kpi-nota">{e.observacao}</span>}
+        </div>
+        <div className="cartao" style={{ gap: 6 }}>
+          <span className="kpi-rotulo">Compra</span>
+          <span className="kpi-valor" style={{ fontSize: 24 }}>{e.compra_valor != null ? brl(Number(e.compra_valor)) : '—'}</span>
+          <span className="kpi-nota">{dataBR(e.compra_data)}{e.compra_nota ? ` · NF ${e.compra_nota}` : ''}{e.fornecedor ? ` · ${e.fornecedor}` : ''}</span>
+          <span className={garantiaOk ? 'tom-texto tom-ok' : 'kpi-nota'}>{e.garantia_ate ? (garantiaOk ? `✔ Na garantia até ${dataBR(e.garantia_ate)}` : `Garantia vencida em ${dataBR(e.garantia_ate)}`) : 'Garantia não informada'}</span>
+        </div>
+        <div className={`cartao ${pct != null && pct >= 50 ? 'linha-tom tom-recusa' : ''}`} style={{ display: 'grid', gap: 6 }}>
+          <span className="kpi-rotulo">Gasto com manutenção</span>
+          <span className="kpi-valor" style={{ fontSize: 24 }}>{brl(total)}</span>
+          <span className="kpi-nota">{despesas.length} despesa(s) · {chamados.length} chamado(s)</span>
+          {pct != null && <span className={pct >= 50 ? 'tom-texto' : 'kpi-nota'}>{pct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% do valor de compra{pct >= 50 ? ' · avalie trocar em vez de consertar' : ''}</span>}
+        </div>
+        {qr && (
+          <div className="cartao" style={{ alignItems: 'center', gap: 6 }}>
+            <img src={qr} alt={`QR Code da plaqueta ${e.plaqueta}`} style={{ width: 132, height: 132, borderRadius: 8, background: '#fff', padding: 4 }} />
+            <span className="kpi-nota">Lendo este QR com o celular abre esta ficha</span>
+          </div>
+        )}
+      </section>
+
+      <section className="cartao" style={{ gap: 8 }}>
+        <h3>Chamados</h3>
+        {chamados.length === 0 ? <p className="kpi-nota">Nenhum chamado deste equipamento.</p> : (
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+            {chamados.map((c) => (
+              <li key={c.id} className={`linha-tom ${['resolvido', 'cancelado'].includes(c.status) ? 'tom-ok' : 'tom-espera'}`}>
+                <strong>#{c.id}</strong><span style={{ flex: 1 }}>{c.titulo}</span>
+                <span className="tom-texto">{STATUS_CH[c.status] ?? c.status}</span><span className="kpi-nota">{quando(c.criado_em)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="cartao" style={{ gap: 8 }}>
+        <h3>Despesas · {brl(total)}</h3>
+        {despesas.length === 0 ? <p className="kpi-nota">Nenhuma despesa lançada.</p> : (
+          <div className="tabela-box"><table>
+            <thead><tr><th>Data</th><th>O quê</th><th>Tipo</th><th>Valor</th><th>Chamado</th><th>Lançado por</th></tr></thead>
+            <tbody>{despesas.map((d) => (
+              <tr key={d.id}><td>{dataBR(d.data)}</td><td style={{ whiteSpace: 'normal' }}>{d.descricao}{d.fornecedor ? ` · ${d.fornecedor}` : ''}{d.nota ? ` · NF ${d.nota}` : ''}</td>
+                <td>{d.tipo === 'peca' ? 'Peça' : d.tipo === 'servico' ? 'Serviço' : 'Outro'}</td><td><strong>{brl(Number(d.valor))}</strong></td>
+                <td>{d.chamado_id ? `#${d.chamado_id}` : '—'}</td><td>{(d.lancado_nome ?? '—').split(' ')[0]}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
+
+      <section className="cartao" style={{ gap: 8 }}>
+        <h3>Histórico</h3>
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+          {movs.map((m) => (
+            <li key={m.id} className="linha-tom">
+              <span style={{ flex: '1 1 260px' }}>
+                {m.tipo === 'cadastro' ? <>Cadastrado em <strong>{local(m.para_filial, m.para_setor)}</strong></>
+                  : m.tipo === 'movimentacao' ? <>Movido de <strong>{local(m.de_filial, m.de_setor)}</strong> para <strong>{local(m.para_filial, m.para_setor)}</strong></>
+                  : <>Situação: <strong>{SITUACAO[m.situacao ?? '']?.nome ?? m.situacao}</strong></>}
+                {m.motivo ? <span className="kpi-nota"> · {m.motivo}</span> : null}
+              </span>
+              <span className="kpi-nota">{(m.feito_nome ?? '—').split(' ')[0]} · {quando(m.feito_em)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  )
+}
+
+function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; filiais: Filial[]; setores: Setor[]; simulando: boolean; fechar: () => void; feito: () => void }) {
+  const [filial, setFilial] = useState(String(e.filial_id))
+  const [setor, setSetor] = useState(e.setor_id ? String(e.setor_id) : '')
+  const [situacao, setSituacao] = useState(e.situacao)
+  const [motivo, setMotivo] = useState('')
+  const [erro, setErro] = useState('')
+  async function salvar(ev: FormEvent) {
+    ev.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (motivo.trim().length < 3) { setErro('Escreva o motivo (fica no histórico).'); return }
+    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: situacao, p_motivo: motivo })
+    if (error) { setErro('Não foi possível salvar.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>Mover / mudar situação</h3>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="mv-f">Filial</label><select id="mv-f" value={filial} onChange={(x) => setFilial(x.target.value)}>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+        <div className="campo"><label htmlFor="mv-s">Setor</label><select id="mv-s" value={setor} onChange={(x) => setSetor(x.target.value)}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+        <div className="campo"><label htmlFor="mv-sit">Situação</label><select id="mv-sit" value={situacao} onChange={(x) => setSituacao(x.target.value)}>{Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
+      </div>
+      <div className="campo"><label htmlFor="mv-m">Motivo</label><input id="mv-m" placeholder="Ex.: levado para conserto; trocado de caixa; quebrado sem conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+function NovaDespesa({ e, chamados, simulando, fechar, feito }: { e: Equip; chamados: ChamadoEq[]; simulando: boolean; fechar: () => void; feito: () => void }) {
+  const [d, setD] = useState({ data: new Date().toISOString().slice(0, 10), tipo: 'peca', descricao: '', valor: '', fornecedor: '', nota: '', chamado_id: chamados[0] && !['resolvido', 'cancelado'].includes(chamados[0].status) ? String(chamados[0].id) : '' })
+  const [erro, setErro] = useState('')
+  async function salvar(ev: FormEvent) {
+    ev.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    const v = numeroBR(d.valor)
+    if (d.descricao.trim().length < 2) { setErro('Descreva a despesa.'); return }
+    if (Number.isNaN(v) || v < 0) { setErro('Valor inválido.'); return }
+    const { error } = await supabase.from('ti_despesas').insert({ equipamento_id: e.id, data: d.data, tipo: d.tipo, descricao: d.descricao.trim(), valor: v, fornecedor: d.fornecedor.trim() || null, nota: d.nota.trim() || null, chamado_id: d.chamado_id ? Number(d.chamado_id) : null })
+    if (error) { setErro('Não foi possível salvar.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>Nova despesa</h3>
+      <div className="form-linha">
+        <div className="campo curto"><label htmlFor="dp-d">Data</label><input id="dp-d" type="date" value={d.data} onChange={(x) => setD({ ...d, data: x.target.value })} /></div>
+        <div className="campo curto"><label htmlFor="dp-t">Tipo</label><select id="dp-t" value={d.tipo} onChange={(x) => setD({ ...d, tipo: x.target.value })}><option value="peca">Peça</option><option value="servico">Serviço</option><option value="outro">Outro</option></select></div>
+        <div className="campo"><label htmlFor="dp-desc">O quê</label><input id="dp-desc" placeholder="Ex.: Fonte 400W, troca de cabeça de impressão" value={d.descricao} onChange={(x) => setD({ ...d, descricao: x.target.value })} /></div>
+        <div className="campo curto"><label htmlFor="dp-v">Valor (R$)</label><input id="dp-v" inputMode="decimal" value={d.valor} onChange={(x) => setD({ ...d, valor: x.target.value })} /></div>
+      </div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="dp-f">Fornecedor (opcional)</label><input id="dp-f" value={d.fornecedor} onChange={(x) => setD({ ...d, fornecedor: x.target.value })} /></div>
+        <div className="campo curto"><label htmlFor="dp-n">NF (opcional)</label><input id="dp-n" value={d.nota} onChange={(x) => setD({ ...d, nota: x.target.value })} /></div>
+        <div className="campo"><label htmlFor="dp-c">Chamado</label><select id="dp-c" value={d.chamado_id} onChange={(x) => setD({ ...d, chamado_id: x.target.value })}><option value="">Nenhum</option>{chamados.map((c) => <option key={c.id} value={c.id}>#{c.id} · {c.titulo}</option>)}</select></div>
+      </div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+// ---------- Importar planilha ----------
+const COLUNAS = ['plaqueta', 'tipo', 'marca', 'modelo', 'serie', 'filial', 'setor', 'responsavel', 'data_compra', 'valor', 'nf', 'fornecedor', 'garantia_ate', 'descricao', 'observacao']
+const ALIAS: Record<string, string> = {
+  plaqueta: 'plaqueta', patrimonio: 'plaqueta', 'n patrimonio': 'plaqueta', 'numero patrimonio': 'plaqueta', etiqueta: 'plaqueta',
+  tipo: 'tipo', equipamento: 'tipo', marca: 'marca', fabricante: 'marca', modelo: 'modelo', serie: 'serie', 'numero de serie': 'serie', 'n serie': 'serie', 'n de serie': 'serie',
+  filial: 'filial', loja: 'filial', setor: 'setor', departamento: 'setor', responsavel: 'responsavel', usuario: 'responsavel',
+  data_compra: 'data_compra', 'data compra': 'data_compra', 'data da compra': 'data_compra', compra: 'data_compra', valor: 'valor', 'valor compra': 'valor', 'valor de compra': 'valor',
+  nf: 'nf', nota: 'nf', 'nota fiscal': 'nf', fornecedor: 'fornecedor', garantia: 'garantia_ate', garantia_ate: 'garantia_ate', 'garantia ate': 'garantia_ate',
+  descricao: 'descricao', observacao: 'observacao', obs: 'observacao',
+}
+const TIPO_ALIAS: [RegExp, string][] = [
+  [/note|laptop/, 'notebook'], [/monit/, 'monitor'], [/etiq|zebra|argox/, 'impressora_etiqueta'], [/impress|printer|multifunc/, 'impressora'],
+  [/pdv|caixa|check/, 'pdv'], [/balan/, 'balanca'], [/colet/, 'coletor'], [/celul|smartph/, 'celular'], [/tablet/, 'tablet'], [/camer|cftv/, 'camera'],
+  [/dvr|nvr/, 'dvr'], [/rotead|wifi|wi-fi|access/, 'roteador'], [/switch/, 'switch'], [/nobreak|ups/, 'nobreak'], [/servid/, 'servidor'],
+  [/leitor|scanner/, 'leitor'], [/comput|desktop|cpu|pc\b/, 'computador'],
+]
+interface LinhaImp { n: number; dados: Record<string, unknown> | null; erros: string[]; plaqueta: string; resumo: string }
+
+function textoCelula(v: unknown): string {
+  if (v == null) return ''
+  if (v instanceof Date) return v.toISOString().slice(0, 10)
+  return String(v).trim()
+}
+function dataCelula(v: unknown): string | null {
+  if (v instanceof Date) return v.toISOString().slice(0, 10)
+  const s = textoCelula(v)
+  if (!s) return null
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)
+  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : 'invalida'
+}
+function lerCsv(texto: string): string[][] {
+  const sep = (texto.split('\n')[0].match(/;/g)?.length ?? 0) >= (texto.split('\n')[0].match(/,/g)?.length ?? 0) ? ';' : ','
+  const linhas: string[][] = []
+  let campo = '', linha: string[] = [], aspas = false
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i]
+    if (aspas) { if (c === '"' && texto[i + 1] === '"') { campo += '"'; i++ } else if (c === '"') aspas = false; else campo += c }
+    else if (c === '"') aspas = true
+    else if (c === sep) { linha.push(campo); campo = '' }
+    else if (c === '\n') { linha.push(campo.replace(/\r$/, '')); linhas.push(linha); linha = []; campo = '' }
+    else campo += c
+  }
+  if (campo || linha.length) { linha.push(campo); linhas.push(linha) }
+  return linhas.filter((l) => l.some((x) => x.trim()))
+}
+
+function Importar({ filiais, setores, existentes, recarregar }: { filiais: Filial[]; setores: Setor[]; existentes: Set<string>; recarregar: () => void }) {
+  const { simulando } = useAuth()
+  const [linhas, setLinhas] = useState<LinhaImp[]>([])
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  function baixarModelo() {
+    const csv = `${COLUNAS.join(';')}\n000123;Computador;Dell;Optiplex 3080;ABC123;10;Escritório;Maria;15/03/2024;3500,00;12345;Dell;15/03/2027;i5 8GB SSD 240;\n000124;Impressora;Epson;L3250;X9Y8Z7;18;Frente de caixa;;;;;;;;caixa 2\n`
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'modelo-patrimonio-ti.csv'; a.click(); URL.revokeObjectURL(url)
+  }
+
+  async function abrir(arquivo: File | undefined) {
+    if (!arquivo) return
+    setMsg(null)
+    let tabela: unknown[][]
+    try {
+      tabela = /\.xlsx$/i.test(arquivo.name) ? (await readSheet(arquivo)) as unknown[][] : lerCsv(await arquivo.text())
+    } catch {
+      setMsg({ tipo: 'erro', texto: 'Não consegui ler o arquivo. Use .xlsx ou .csv.' }); return
+    }
+    if (tabela.length < 2) { setMsg({ tipo: 'erro', texto: 'A planilha está vazia.' }); return }
+    const cab = tabela[0].map((h) => ALIAS[semAcento(textoCelula(h)).replace(/[º°.]/g, '').replace(/\s+/g, ' ')] ?? '')
+    if (!cab.includes('plaqueta')) { setMsg({ tipo: 'erro', texto: 'Não achei a coluna "plaqueta" no cabeçalho. Baixe o modelo para ver os nomes das colunas.' }); return }
+    const vistas = new Set<string>()
+    const res: LinhaImp[] = tabela.slice(1).map((l, i) => {
+      const v: Record<string, unknown> = {}
+      cab.forEach((c, j) => { if (c) v[c] = l[j] })
+      const erros: string[] = []
+      const plaqueta = textoCelula(v.plaqueta).toUpperCase()
+      if (!plaqueta) erros.push('sem plaqueta')
+      else if (existentes.has(plaqueta)) erros.push('já cadastrada')
+      else if (vistas.has(plaqueta)) erros.push('repetida na planilha')
+      vistas.add(plaqueta)
+      const tTipo = semAcento(textoCelula(v.tipo))
+      const tipo = TIPOS[tTipo] ? tTipo : TIPO_ALIAS.find(([r]) => r.test(tTipo))?.[1] ?? 'outro'
+      const tFil = semAcento(textoCelula(v.filial))
+      const filial = filiais.find((f) => f.codigo === tFil.padStart(2, '0') || f.codigo === tFil || semAcento(f.nome) === tFil)
+      if (!filial) erros.push(`filial "${textoCelula(v.filial)}" não encontrada`)
+      const tSet = semAcento(textoCelula(v.setor))
+      const setor = tSet ? setores.find((s) => semAcento(s.nome) === tSet) : undefined
+      if (tSet && !setor) erros.push(`setor "${textoCelula(v.setor)}" não existe (cadastre em Setores)`)
+      const compra = dataCelula(v.data_compra), garantia = dataCelula(v.garantia_ate)
+      if (compra === 'invalida') erros.push('data de compra inválida')
+      if (garantia === 'invalida') erros.push('garantia inválida')
+      const valorTxt = textoCelula(v.valor)
+      const valor = valorTxt ? (typeof v.valor === 'number' ? v.valor : numeroBR(valorTxt)) : null
+      if (valor != null && Number.isNaN(valor)) erros.push('valor inválido')
+      const dados = erros.length ? null : {
+        plaqueta, tipo, marca: textoCelula(v.marca) || null, modelo: textoCelula(v.modelo) || null, numero_serie: textoCelula(v.serie) || null,
+        filial_id: filial!.id, setor_id: setor?.id ?? null, responsavel: textoCelula(v.responsavel) || null, compra_data: compra, compra_valor: valor,
+        compra_nota: textoCelula(v.nf) || null, fornecedor: textoCelula(v.fornecedor) || null, garantia_ate: garantia,
+        descricao: textoCelula(v.descricao) || null, observacao: textoCelula(v.observacao) || null,
+      }
+      return { n: i + 2, dados, erros, plaqueta, resumo: `${TIPOS[tipo].nome} · ${[textoCelula(v.marca), textoCelula(v.modelo)].filter(Boolean).join(' ')} · ${filial ? filial.codigo : '?'}${setor ? ` · ${setor.nome}` : ''}` }
+    })
+    setLinhas(res)
+  }
+
+  async function importar() {
+    if (simulando) { setMsg({ tipo: 'erro', texto: 'Modo "Ver como": nada é gravado.' }); return }
+    const validas = linhas.filter((l) => l.dados).map((l) => l.dados!)
+    setEnviando(true)
+    for (let i = 0; i < validas.length; i += 200) {
+      const { error } = await supabase.from('ti_equipamentos').insert(validas.slice(i, i + 200))
+      if (error) { setEnviando(false); setMsg({ tipo: 'erro', texto: `Parou na linha ${i + 2}: ${error.code === '23505' ? 'plaqueta já cadastrada' : 'erro ao salvar'}. As anteriores foram importadas.` }); recarregar(); return }
+    }
+    await supabase.rpc('registrar_atividade', { p_aplicacao: 'patrimonio', p_acao: 'importou_equipamentos', p_detalhes: { quantidade: validas.length } })
+    setEnviando(false)
+    setMsg({ tipo: 'ok', texto: `${validas.length} equipamento(s) importados.` })
+    setLinhas([])
+    recarregar()
+  }
+
+  const validas = linhas.filter((l) => l.dados).length
+  return (
+    <>
+      <div className="cartao" style={{ gap: 10 }}>
+        <h3>Importar equipamentos de uma planilha</h3>
+        <p>Use Excel (.xlsx) ou CSV. A primeira linha é o cabeçalho; só a <strong>plaqueta</strong> e a <strong>filial</strong> (código, ex.: 10) são obrigatórias. Nada é gravado antes de você conferir.</p>
+        <p className="kpi-nota">Colunas: {COLUNAS.join(', ')}</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="botao-sec" onClick={baixarModelo}>Baixar modelo</button>
+          <label className="botao" style={{ cursor: 'pointer' }}>Escolher planilha
+            <input type="file" accept=".xlsx,.csv,text/csv" className="sr-only" onChange={(e) => { abrir(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+        </div>
+      </div>
+      {msg && <div className={`aviso ${msg.tipo === 'ok' ? 'aviso-ok' : 'aviso-erro'}`} role="status">{msg.texto}</div>}
+      {linhas.length > 0 && (
+        <>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="botao" disabled={enviando || validas === 0} onClick={importar}>{enviando ? 'Importando…' : `Importar ${validas} equipamento(s)`}</button>
+            <span className="kpi-nota">{linhas.length - validas} linha(s) com problema ficam de fora</span>
+          </div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+            {linhas.map((l) => (
+              <li key={l.n} className={`linha-tom ${l.erros.length ? 'tom-recusa' : 'tom-ok'}`}>
+                <span className="kpi-nota">linha {l.n}</span><strong>{l.plaqueta || '—'}</strong><span style={{ flex: 1 }}>{l.resumo}</span>
+                <span className="tom-texto">{l.erros.length ? l.erros.join(' · ') : '✔ pronto'}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  )
+}
+
+// ---------- Etiquetas com QR ----------
+function Etiquetas({ equips, filiais, setores, nomeFilial, nomeSetor }: { equips: Equip[]; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string> }) {
+  const [filial, setFilial] = useState('')
+  const [setor, setSetor] = useState('')
+  const [marcados, setMarcados] = useState<Set<number>>(new Set())
+  const [qrs, setQrs] = useState<Record<number, string>>({})
+  const lista = equips.filter((e) => e.situacao !== 'baixado' && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)))
+  const escolhidos = equips.filter((e) => marcados.has(e.id))
+
+  useEffect(() => {
+    Promise.all(escolhidos.filter((e) => !qrs[e.id]).map(async (e) => [e.id, await QRCode.toDataURL(urlEquip(e.plaqueta), { margin: 0, width: 300 })] as const))
+      .then((novos) => { if (novos.length) setQrs((q) => ({ ...q, ...Object.fromEntries(novos) })) })
+  }, [marcados])
+
+  const alternar = (id: number) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
+
+  return (
+    <>
+      <div className="cartao nao-imprimir" style={{ gap: 10 }}>
+        <h3>Etiquetas com QR Code</h3>
+        <p>Marque os equipamentos e toque em Imprimir. Cada etiqueta tem o QR, a plaqueta e o local (50 × 30 mm; cabe em folha A4 ou impressora de etiqueta).</p>
+        <div className="form-linha">
+          <div className="campo"><label htmlFor="et-f">Filial</label><select id="et-f" value={filial} onChange={(e) => setFilial(e.target.value)}><option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+          <div className="campo"><label htmlFor="et-s">Setor</label><select id="et-s" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Todos</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="botao-sec" onClick={() => setMarcados(new Set(lista.map((e) => e.id)))}>Marcar os {lista.length} da lista</button>
+          <button type="button" className="botao-sec" onClick={() => setMarcados(new Set())}>Desmarcar</button>
+          <button type="button" className="botao" disabled={escolhidos.length === 0} onClick={() => window.print()}>Imprimir {escolhidos.length} etiqueta(s)</button>
+        </div>
+        <div style={{ display: 'grid', gap: 4, maxHeight: 280, overflowY: 'auto' }}>
+          {lista.map((e) => (
+            <label key={e.id} className="checkbox" style={{ height: 36 }}>
+              <input type="checkbox" checked={marcados.has(e.id)} onChange={() => alternar(e.id)} /> {e.plaqueta} · {TIPOS[e.tipo]?.nome} {[e.marca, e.modelo].filter(Boolean).join(' ')}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="etiquetas-impressao">
+        {escolhidos.map((e) => (
+          <div key={e.id} className="etiqueta-qr">
+            {qrs[e.id] && <img src={qrs[e.id]} alt="" />}
+            <div>
+              <span className="etiqueta-titulo">TI · São Luiz</span>
+              <strong>{e.plaqueta}</strong>
+              <span>{TIPOS[e.tipo]?.nome}</span>
+              <span>{(nomeFilial[e.filial_id] ?? '').split(' · ')[0]}{e.setor_id ? ` · ${nomeSetor[e.setor_id]}` : ''}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+// ---------- Setores e pessoas ----------
+interface Pessoa { id: string; nome_completo: string; papel: Papel | null }
+function Setores({ setores, recarregar }: { setores: Setor[]; recarregar: () => void }) {
+  const { real, simulando } = useAuth()
+  const souMaster = real?.papel === 'master'
+  const [novo, setNovo] = useState('')
+  const [erro, setErro] = useState('')
+  const [pessoas, setPessoas] = useState<Pessoa[]>([])
+  const [ligacoes, setLigacoes] = useState<Record<string, Set<number>>>({})
+  const [ok, setOk] = useState('')
+
+  useEffect(() => {
+    if (!souMaster) return
+    Promise.all([
+      supabase.from('usuarios').select('id, nome_completo, papel').eq('status', 'ativo').order('nome_completo'),
+      supabase.from('usuario_setores').select('usuario_id, setor_id'),
+    ]).then(([u, l]) => {
+      setPessoas(((u.data as Pessoa[]) ?? []).filter((p) => !['master', 'diretor', 'gestor', 'gerente_loja', 'ti'].includes(p.papel ?? '')))
+      const m: Record<string, Set<number>> = {}
+      for (const x of (l.data as { usuario_id: string; setor_id: number }[]) ?? []) (m[x.usuario_id] ??= new Set()).add(Number(x.setor_id))
+      setLigacoes(m)
+    })
+  }, [souMaster])
+
+  async function criar(e: FormEvent) {
+    e.preventDefault()
+    if (simulando) return
+    setErro('')
+    if (novo.trim().length < 2) { setErro('Informe o nome do setor.'); return }
+    const { error } = await supabase.from('setores').insert({ nome: novo.trim() })
+    if (error) { setErro(error.code === '23505' ? 'Esse setor já existe.' : 'Não foi possível criar.'); return }
+    setNovo(''); recarregar()
+  }
+  async function renomear(s: Setor) {
+    const nome = window.prompt('Novo nome do setor:', s.nome)
+    if (!nome || nome.trim() === s.nome || simulando) return
+    const { error } = await supabase.from('setores').update({ nome: nome.trim() }).eq('id', s.id)
+    if (error) { setErro('Não foi possível renomear.'); return }
+    recarregar()
+  }
+  async function alternarAtivo(s: Setor) {
+    if (simulando) return
+    await supabase.from('setores').update({ ativo: !s.ativo }).eq('id', s.id); recarregar()
+  }
+  async function alternarPessoa(p: Pessoa, setor: number) {
+    if (simulando) return
+    const atual = new Set(ligacoes[p.id] ?? [])
+    if (atual.has(setor)) atual.delete(setor); else atual.add(setor)
+    const { error } = await supabase.rpc('definir_setores', { p_usuario: p.id, p_setores: [...atual] })
+    if (error) { setErro('Não foi possível salvar.'); return }
+    setLigacoes({ ...ligacoes, [p.id]: atual })
+    setOk(`${p.nome_completo.split(' ')[0]}: setores atualizados.`)
+  }
+
+  return (
+    <>
+      <form className="cartao form" onSubmit={criar} noValidate>
+        <h3>Setores</h3>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {setores.map((s) => (
+            <span key={s.id} className={`etiqueta ${s.ativo ? 'ativo' : 'inativa'}`} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              {s.nome}
+              <button type="button" onClick={() => renomear(s)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', font: 'inherit', textDecoration: 'underline' }}>renomear</button>
+              <button type="button" onClick={() => alternarAtivo(s)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', font: 'inherit', textDecoration: 'underline' }}>{s.ativo ? 'desativar' : 'ativar'}</button>
+            </span>
+          ))}
+        </div>
+        <div className="form-linha">
+          <div className="campo"><label htmlFor="st-n">Novo setor</label><input id="st-n" value={novo} onChange={(e) => setNovo(e.target.value)} /></div>
+          <button className="botao" type="submit" style={{ alignSelf: 'flex-end' }}>Adicionar</button>
+        </div>
+        {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      </form>
+
+      {souMaster && (
+        <section className="cartao" style={{ gap: 10 }}>
+          <h3>Quem vê o quê</h3>
+          <p>Equipe de TI, diretoria, gestor e gerente já veem todos os setores das suas filiais. Para as outras pessoas, marque os setores delas: elas passam a ver os equipamentos e os chamados desses setores (precisam ter acesso "Ver" no Patrimônio de TI).</p>
+          {ok && <div className="aviso aviso-ok" role="status">{ok}</div>}
+          {pessoas.length === 0 ? <p className="kpi-nota">Nenhuma pessoa para configurar.</p> : (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+              {pessoas.map((p) => (
+                <li key={p.id} className="linha-tom" style={{ alignItems: 'flex-start' }}>
+                  <span style={{ flex: '1 1 200px' }}><strong>{p.nome_completo}</strong><br /><span className="kpi-nota">{p.papel ? NOME_PAPEL[p.papel] : '—'}</span></span>
+                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: '3 1 300px' }}>
+                    {setores.filter((s) => s.ativo).map((s) => (
+                      <button key={s.id} type="button" className={`nivel-btn${ligacoes[p.id]?.has(s.id) ? ' ativo' : ''}`} onClick={() => alternarPessoa(p, s.id)}>{s.nome}</button>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  )
+}

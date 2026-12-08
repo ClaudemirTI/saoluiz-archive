@@ -122,6 +122,16 @@ export const AREAS: Area[] = [
     icone: 'M3 4h18v12H3zM8 20h8M12 16v4',
     pronta: true,
   },
+  {
+    id: 'patrimonio',
+    nome: 'Patrimônio de TI',
+    grupo: 'Administrativo',
+    pais: ['ti'],
+    resumo: 'Equipamentos com plaqueta e QR, histórico, despesas e chamados de cada um',
+    previsto: ['Cadastro e importação por planilha', 'Etiquetas com QR Code', 'Histórico de movimentação e manutenção', 'Despesas por equipamento'],
+    icone: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2h-2zM18 14h2v2h-2z',
+    pronta: true,
+  },
 ]
 
 export const GRUPOS = ['Operação', 'Administrativo'] as const

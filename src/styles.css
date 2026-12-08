@@ -445,3 +445,20 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .tom-espera { --tom: #e0a106; }
 .tom-recusa { --tom: #d64545; }
 .tom-texto { font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--tom) 72%, var(--texto)); }
+
+/* ---------- Etiquetas com QR (impressão) ---------- */
+.etiquetas-impressao { display: none; }
+@media print {
+  @page { size: A4; margin: 8mm; }
+  body * { visibility: hidden; }
+  .etiquetas-impressao, .etiquetas-impressao * { visibility: visible; }
+  .etiquetas-impressao { display: grid; position: absolute; left: 0; top: 0; grid-template-columns: repeat(3, 50mm); gap: 4mm; }
+  .etiqueta-qr {
+    width: 50mm; height: 30mm; box-sizing: border-box; border: 0.3mm solid #000; border-radius: 2mm; padding: 2mm;
+    display: flex; gap: 2mm; align-items: center; color: #000; background: #fff; break-inside: avoid; font-family: Arial, sans-serif;
+  }
+  .etiqueta-qr img { width: 24mm; height: 24mm; }
+  .etiqueta-qr div { display: flex; flex-direction: column; gap: 0.6mm; font-size: 7pt; line-height: 1.1; overflow: hidden; }
+  .etiqueta-qr strong { font-size: 12pt; }
+  .etiqueta-titulo { font-weight: 700; font-size: 6pt; text-transform: uppercase; }
+}
