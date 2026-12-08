@@ -5,6 +5,7 @@ import { readSheet } from 'read-excel-file/browser'
 import { supabase, NOME_NIVEL, NOME_PAPEL, type Papel } from '../supabase'
 import { useAuth } from '../auth'
 import { hojeISO } from '../hort/comum'
+import { lerNFe, type NotaLida } from '../hort/nfe'
 import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 
@@ -108,7 +109,7 @@ export default function Patrimonio() {
         ))}
       </nav>
       {aba === 'lista' && <Lista equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} carregando={carregando} abrir={abrir} recarregar={carregar} />}
-      {aba === 'estoque' && <EstoqueTI equips={equips} nomeFilial={nomeFilial} carregando={carregando} abrir={abrir} />}
+      {aba === 'estoque' && <EstoqueTI equips={equips} nomeFilial={nomeFilial} carregando={carregando} abrir={abrir} gerenciar={gerenciar} filiais={filiais} setores={setores} recarregar={carregar} />}
       {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}
       {aba === 'etiquetas' && gerenciar && <Etiquetas equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} />}
       {aba === 'setores' && gerenciar && <Setores setores={setores} recarregar={carregar} />}
@@ -202,7 +203,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 
 // ---------- Cadastro / edição ----------
 type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
-function FormEquip({ filiais, setores, atual, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; fechar: () => void; salvo: (plaqueta: string) => void }) {
+function FormEquip({ filiais, setores, atual, reserva, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; fechar: () => void; salvo: (plaqueta: string) => void }) {
   const ini: FormDados = {
     plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '',
     descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
@@ -230,6 +231,7 @@ function FormEquip({ filiais, setores, atual, fechar, salvo }: { filiais: Filial
       descricao: f.descricao.trim() || null, responsavel: f.responsavel.trim() || null, compra_data: f.compra_data || null, compra_valor: valor,
       compra_nota: f.compra_nota.trim() || null, fornecedor: f.fornecedor.trim() || null, garantia_ate: f.garantia_ate || null, observacao: f.observacao.trim() || null,
       ...(atual ? {} : { filial_id: Number(f.filial_id), setor_id: f.setor_id ? Number(f.setor_id) : null }),
+      ...(!atual && reserva ? { situacao: 'reserva' } : {}),
     }
     setSalvando(true)
     const { error } = atual ? await supabase.from('ti_equipamentos').update(dados).eq('id', atual.id) : await supabase.from('ti_equipamentos').insert(dados)
@@ -241,7 +243,7 @@ function FormEquip({ filiais, setores, atual, fechar, salvo }: { filiais: Filial
 
   return (
     <form className="cartao form" onSubmit={salvar} noValidate>
-      <h3>{atual ? `Editar ${atual.plaqueta}` : 'Novo equipamento'}</h3>
+      <h3>{atual ? `Editar ${atual.plaqueta}` : reserva ? 'Novo produto no Estoque TI (reserva)' : 'Novo equipamento'}</h3>
       <div className="form-linha">
         {campo('plaqueta', 'Nº da plaqueta', { placeholder: 'Ex.: 000123' }, true)}
         <div className="campo"><label htmlFor="fe-tipo">Tipo</label>
@@ -252,10 +254,11 @@ function FormEquip({ filiais, setores, atual, fechar, salvo }: { filiais: Filial
       </div>
       {!atual && (
         <div className="form-linha">
-          <div className="campo"><label htmlFor="fe-fil">Filial</label>
+          <div className="campo"><label htmlFor="fe-fil">{reserva ? 'Filial onde fica guardado' : 'Filial'}</label>
             <select id="fe-fil" value={f.filial_id} onChange={(e) => setF({ ...f, filial_id: e.target.value })}><option value="">Escolha…</option>{filiais.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}</select></div>
+          {reserva ? <div className="campo"><label>Setor</label><input value="TI (Estoque TI)" disabled /></div> : (
           <div className="campo"><label htmlFor="fe-set">Setor</label>
-            <select id="fe-set" value={f.setor_id} onChange={(e) => setF({ ...f, setor_id: e.target.value })}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+            <select id="fe-set" value={f.setor_id} onChange={(e) => setF({ ...f, setor_id: e.target.value })}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>)}
           {campo('responsavel', 'Responsável (opcional)')}
         </div>
       )}
@@ -809,7 +812,9 @@ function NoTerceiro({ e, gerenciar, simulando, feito }: { e: Equip; gerenciar: b
 }
 
 // Estoque TI: reservas / retaguarda (sempre no setor TI), o que está emprestado e o que está em conserto
-function EstoqueTI({ equips, nomeFilial, carregando, abrir }: { equips: Equip[]; nomeFilial: Record<number, string>; carregando: boolean; abrir: (p: string) => void }) {
+function EstoqueTI({ equips, nomeFilial, carregando, abrir, gerenciar, filiais, setores, recarregar }: { equips: Equip[]; nomeFilial: Record<number, string>; carregando: boolean; abrir: (p: string) => void; gerenciar: boolean; filiais: Filial[]; setores: Setor[]; recarregar: () => void }) {
+  const [novo, setNovo] = useState(false)
+  const [xml, setXml] = useState(false)
   const reservas = equips.filter((e) => e.situacao === 'reserva')
   const mobil = equips.filter((e) => e.situacao === 'mobilizado')
   const conserto = equips.filter((e) => e.situacao === 'manutencao')
@@ -831,6 +836,12 @@ function EstoqueTI({ equips, nomeFilial, carregando, abrir }: { equips: Equip[];
         <div className="cartao"><span className="kpi-rotulo">Mobilizado</span><span className="kpi-valor">{mobil.length}</span><span className="kpi-nota">cobrindo chamados</span></div>
         <div className="cartao"><span className="kpi-rotulo">Em conserto</span><span className="kpi-valor">{conserto.length}</span><span className="kpi-nota">interno ou terceiros</span></div>
       </section>
+      {gerenciar && !novo && !xml && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="botao" onClick={() => setNovo(true)}>+ Adicionar produto</button>
+        <button type="button" className="botao-sec" onClick={() => setXml(true)}>📄 Adicionar pelo XML da NF</button>
+      </div>}
+      {xml && <EntradaXmlTI equips={equips} filiais={filiais} fechar={() => setXml(false)} feito={() => { setXml(false); recarregar() }} />}
+      {novo && <FormEquip filiais={filiais} setores={setores} reserva fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
       <p className="acessos-nota" style={{ margin: 0 }}>Todo equipamento marcado como <strong>Reserva</strong> fica no setor TI e aparece aqui. Para mandar uma reserva cobrir outra filial, use <strong>🔁 Mobilizar reserva</strong> dentro do chamado.</p>
       {porTipo.length === 0 ? <p className="kpi-nota">Nenhuma reserva no Estoque TI.</p> : porTipo.map(([tipo, itens]) => (
         <section key={tipo} style={{ display: 'grid', gap: 8 }}>
@@ -843,5 +854,116 @@ function EstoqueTI({ equips, nomeFilial, carregando, abrir }: { equips: Equip[];
       {conserto.length > 0 && <section style={{ display: 'grid', gap: 8 }}><h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>🔧 Em conserto</h2>
         <ul style={lista}>{conserto.map((e) => item(e, `${nomeFilial[e.filial_id] ?? '—'}${e.terceiro_id ? ' · com terceiro' : ' · conserto interno'}`))}</ul></section>}
     </>
+  )
+}
+
+// Entrada no Estoque TI pelo XML da NF-e: cada unidade vira um equipamento de reserva no setor TI
+interface LinhaXml { n: number; incluir: boolean; tipo: string; descricao: string; codigo: string; valorUnit: number; plaquetas: string[]; series: string[] }
+const palpiteTipo = (d: string) => TIPO_ALIAS.find(([r]) => r.test(semAcento(d)))?.[1] ?? 'outro'
+
+function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; filiais: Filial[]; fechar: () => void; feito: () => void }) {
+  const { simulando } = useAuth()
+  const [nota, setNota] = useState<NotaLida | null>(null)
+  const [linhas, setLinhas] = useState<LinhaXml[]>([])
+  const [filial, setFilial] = useState(filiais[0] ? String(filiais[0].id) : '')
+  const [garantia, setGarantia] = useState('')
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+
+  async function abrirArquivo(arq: File | undefined) {
+    if (!arq) return
+    setErro('')
+    try {
+      const n = lerNFe(await arq.text())
+      if (!n.itens.length) throw new Error()
+      setNota(n)
+      setLinhas(n.itens.map((it) => {
+        const qtd = Math.max(1, Math.round(it.quantidade))
+        return {
+          n: it.n, incluir: true, tipo: palpiteTipo(it.descricao), descricao: it.descricao, codigo: it.codigo,
+          valorUnit: Math.round((it.valorTotal / qtd) * 100) / 100,
+          plaquetas: Array.from({ length: qtd }, (_, k) => `NF${n.numero}-${it.n}${qtd > 1 ? `-${k + 1}` : ''}`),
+          series: Array.from({ length: qtd }, () => ''),
+        }
+      }))
+    } catch { setErro('Não consegui ler esse arquivo. Envie o XML da NF-e (o arquivo .xml que vem com a nota).') }
+  }
+  const muda = (i: number, d: Partial<LinhaXml>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...d } : l)))
+  const existentes = new Set(equips.map((e) => e.plaqueta.toUpperCase()))
+  const jaLancada = nota && equips.some((e) => e.compra_nota === nota.numero && e.fornecedor === nota.emitente.nome)
+  const total = linhas.filter((l) => l.incluir).reduce((t, l) => t + l.plaquetas.length, 0)
+
+  async function salvar() {
+    if (!nota) return
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (!filial) { setErro('Escolha a filial onde fica guardado.'); return }
+    const usadas = new Set<string>()
+    const rows = []
+    for (const l of linhas.filter((x) => x.incluir)) {
+      for (let k = 0; k < l.plaquetas.length; k++) {
+        const pl = l.plaquetas[k].trim()
+        if (!pl) { setErro(`Item ${l.n}: preencha todas as plaquetas.`); return }
+        if (existentes.has(pl.toUpperCase()) || usadas.has(pl.toUpperCase())) { setErro(`A plaqueta ${pl} já existe.`); return }
+        usadas.add(pl.toUpperCase())
+        rows.push({
+          plaqueta: pl, tipo: l.tipo, modelo: l.descricao.slice(0, 120), numero_serie: l.series[k].trim() || null,
+          descricao: `Cód. fornecedor ${l.codigo}`, filial_id: Number(filial), situacao: 'reserva',
+          compra_data: nota.emissao || null, compra_valor: l.valorUnit || null, compra_nota: nota.numero,
+          fornecedor: nota.emitente.nome || null, garantia_ate: garantia || null,
+        })
+      }
+    }
+    if (!rows.length) { setErro('Marque pelo menos um item.'); return }
+    setSalvando(true)
+    const { error } = await supabase.from('ti_equipamentos').insert(rows)
+    setSalvando(false)
+    if (error) { setErro('Não foi possível salvar. Confira as plaquetas e tente de novo.'); return }
+    feito()
+  }
+
+  return (
+    <div className="cartao form">
+      <h3>📄 Adicionar ao Estoque TI pelo XML da NF</h3>
+      {!nota ? (
+        <div className="campo"><label htmlFor="xml-ti">Arquivo XML da NF-e</label><input id="xml-ti" type="file" accept=".xml,text/xml" onChange={(e) => abrirArquivo(e.target.files?.[0])} /></div>
+      ) : (
+        <>
+          <div className="linha-tom">NF {nota.numero}{nota.serie ? `/${nota.serie}` : ''} · {nota.emitente.nome} · emitida em {nota.emissao.split('-').reverse().join('/')} · {nota.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
+          {jaLancada && <div className="aviso aviso-erro">⚠️ Já existem equipamentos com esta NF e este fornecedor. Confira para não lançar duas vezes.</div>}
+          <div className="form-linha">
+            <div className="campo"><label htmlFor="xml-fil">Filial onde fica guardado</label><select id="xml-fil" value={filial} onChange={(e) => setFilial(e.target.value)}>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+            <div className="campo"><label htmlFor="xml-gar">Garantia até (opcional)</label><input id="xml-gar" type="date" value={garantia} onChange={(e) => setGarantia(e.target.value)} /></div>
+          </div>
+          {linhas.map((l, i) => (
+            <div key={l.n} className={`linha-tom ${l.incluir ? 'tom-ok' : ''}`} style={{ display: 'grid', gap: 8, opacity: l.incluir ? 1 : 0.55 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="checkbox" checked={l.incluir} onChange={(e) => muda(i, { incluir: e.target.checked })} />
+                <strong>{l.descricao}</strong> <span className="kpi-nota">· {l.plaquetas.length} un · {l.valorUnit.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} cada</span>
+              </label>
+              {l.incluir && (
+                <>
+                  <div className="campo curto"><label htmlFor={`xt-${i}`}>Tipo</label>
+                    <select id={`xt-${i}`} value={l.tipo} onChange={(e) => muda(i, { tipo: e.target.value })}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}</select></div>
+                  {l.plaquetas.map((p, k) => (
+                    <div key={k} className="form-linha">
+                      <div className="campo"><label htmlFor={`xp-${i}-${k}`}>Plaqueta {l.plaquetas.length > 1 ? k + 1 : ''}</label>
+                        <input id={`xp-${i}-${k}`} value={p} onChange={(e) => muda(i, { plaquetas: l.plaquetas.map((x, j) => (j === k ? e.target.value : x)) })} /></div>
+                      <div className="campo"><label htmlFor={`xs-${i}-${k}`}>Nº de série (opcional)</label>
+                        <input id={`xs-${i}-${k}`} value={l.series[k]} onChange={(e) => muda(i, { series: l.series.map((x, j) => (j === k ? e.target.value : x)) })} /></div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          ))}
+          <span className="kpi-nota">A plaqueta vem sugerida (NF-item); troque pela plaquinha real se já tiver. Desmarque o que não é equipamento (cabos, frete, etc.).</span>
+        </>
+      )}
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {nota && <button type="button" className="botao" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : `Adicionar ${total} ao Estoque TI`}</button>}
+        <button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button>
+      </div>
+    </div>
   )
 }
