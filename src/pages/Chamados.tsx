@@ -18,7 +18,7 @@ interface Chamado {
   equipamento_id: number | null
   setor_id: number | null
 }
-interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null }
+interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; filial_id?: number; setor_id?: number | null }
 interface Setor { id: number; nome: string; ativo: boolean }
 const nomeEquip = (e?: EquipResumo) => (e ? `${e.plaqueta} · ${[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo}` : '')
 interface Mensagem { id: number; autor_id: string; texto: string; criado_em: string }
@@ -33,6 +33,8 @@ const STATUS: Record<string, string> = {
   aberto: 'Aberto', em_andamento: 'Em andamento', aguardando: 'Aguardando você', resolvido: 'Resolvido', cancelado: 'Cancelado',
 }
 const ABERTOS = ['aberto', 'em_andamento', 'aguardando']
+// Todo chamado é de um equipamento, menos os de sistema e de acesso/senha
+const SEM_EQUIPAMENTO = ['sistema', 'acesso']
 
 const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -163,8 +165,20 @@ export default function Chamados() {
   )
 }
 
-function NovoChamado({ filiais, setores, equipamento, onCriado }: { filiais: Filial[]; setores: Setor[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
+function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: { filiais: Filial[]; setores: Setor[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
   const [setor, setSetor] = useState('')
+  const [equipamento, setEquipamento] = useState<EquipResumo | null>(equipInicial)
+  const [disponiveis, setDisponiveis] = useState<EquipResumo[]>([])
+  const [procura, setProcura] = useState('')
+  useEffect(() => { setEquipamento(equipInicial) }, [equipInicial])
+  useEffect(() => {
+    supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo, filial_id, setor_id').neq('situacao', 'baixado').order('plaqueta')
+      .then(({ data }) => setDisponiveis((data as EquipResumo[]) ?? []))
+  }, [])
+  const nomeFilial = (id?: number) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : '' }
+  const nomeSetor = (id?: number | null) => setores.find((x) => x.id === id)?.nome ?? ''
+  const t = procura.trim().toLowerCase()
+  const achados = disponiveis.filter((e) => !t || [e.plaqueta, e.marca, e.modelo, e.tipo, nomeSetor(e.setor_id)].some((v) => v && v.toLowerCase().includes(t))).slice(0, 30)
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState('computador')
   const [prioridade, setPrioridade] = useState('media')
@@ -178,6 +192,7 @@ function NovoChamado({ filiais, setores, equipamento, onCriado }: { filiais: Fil
     setErro('')
     if (titulo.trim().length < 3) { setErro('Escreva o assunto do chamado.'); return }
     if (descricao.trim().length < 3) { setErro('Explique o problema na descrição.'); return }
+    if (!equipamento && !SEM_EQUIPAMENTO.includes(categoria)) { setErro('Escolha o equipamento do chamado (pela plaqueta).'); return }
     setEnviando(true)
     const { data, error } = await supabase.rpc('abrir_chamado', {
       p_titulo: titulo, p_descricao: descricao, p_categoria: categoria, p_prioridade: prioridade,
@@ -192,7 +207,31 @@ function NovoChamado({ filiais, setores, equipamento, onCriado }: { filiais: Fil
   return (
     <form className="cartao form" onSubmit={enviar} noValidate>
       <h3>Novo chamado</h3>
-      {equipamento && <div className="linha-tom tom-ok"><span style={{ fontSize: 22 }}>🏷️</span><span><strong>Equipamento:</strong> {nomeEquip(equipamento)}<br /><span className="kpi-nota">A filial e o setor vêm do cadastro do equipamento.</span></span></div>}
+      {equipamento ? (
+        <div className="linha-tom tom-ok">
+          <span style={{ fontSize: 22 }}>🏷️</span>
+          <span style={{ flex: 1 }}><strong>Equipamento:</strong> {nomeEquip(equipamento)}<br /><span className="kpi-nota">A filial e o setor vêm do cadastro do equipamento.</span></span>
+          <button type="button" className="botao-sec" onClick={() => setEquipamento(null)}>Trocar</button>
+        </div>
+      ) : !SEM_EQUIPAMENTO.includes(categoria) && (
+        <div className="linha-tom tom-espera" style={{ display: 'grid' }}>
+          <strong>Qual equipamento? (obrigatório)</strong>
+          <input placeholder="Plaqueta, modelo ou setor…" value={procura} onChange={(e) => setProcura(e.target.value)}
+            style={{ height: 44, padding: '0 12px', borderRadius: 8, border: '1px solid var(--borda-2)', background: 'var(--cartao)', color: 'var(--texto)', font: 'inherit', fontSize: 16 }} />
+          {disponiveis.length === 0 ? (
+            <span className="kpi-nota">Você ainda não tem equipamentos liberados. Peça ao TI para cadastrar os equipamentos do seu setor, ou escolha a categoria "Sistema" ou "Acesso / senha" se não for de um equipamento.</span>
+          ) : (
+            <div style={{ display: 'grid', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
+              {achados.map((e) => (
+                <button key={e.id} type="button" className="botao-sec" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', padding: '8px 12px' }} onClick={() => setEquipamento(e)}>
+                  <strong>{e.plaqueta}</strong>&nbsp;· {[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo} <span className="kpi-nota">&nbsp;· {nomeFilial(e.filial_id)}{e.setor_id ? ` · ${nomeSetor(e.setor_id)}` : ''}</span>
+                </button>
+              ))}
+              {achados.length === 0 && <span className="kpi-nota">Nada encontrado.</span>}
+            </div>
+          )}
+        </div>
+      )}
       <div className="campo">
         <label htmlFor="ch-titulo">Assunto</label>
         <input id="ch-titulo" maxLength={120} placeholder="Ex.: Impressora do caixa 2 não imprime" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
