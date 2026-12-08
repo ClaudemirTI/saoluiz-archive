@@ -20,7 +20,7 @@ export default function EstoqueHort() {
   const [carregando, setCarregando] = useState(true)
 
   const de = busca.get('de')
-  const pai = AREAS.find((a) => a.id === (de && nivel(de) !== 'sem_acesso' ? de : nivel('hortifruti') !== 'sem_acesso' ? 'hortifruti' : ''))
+  const pai = AREAS.find((a) => a.id === (de && nivel(de) !== 'sem_acesso' ? de : nivel('loja') !== 'sem_acesso' ? 'loja' : ''))
   const filialId = Number(busca.get('filial')) || null
   const filial = filiais.find((f) => f.id === filialId)
 
@@ -247,7 +247,7 @@ function Painel({ filial, produtos, estoque }: { filial: Filial; produtos: Produ
   )
 }
 
-function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: string; cor: string; vazio: string; itens: { id: number; produto?: Produto; nome: string; valor: number; rotulo: string; detalhe: string }[] }) {
+export function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: string; cor: string; vazio: string; itens: { id: number; produto?: Produto; nome: string; valor: number; rotulo: string; detalhe: string }[] }) {
   const max = Math.max(...itens.map((i) => i.valor), 0) || 1
   return (
     <div className="cartao">

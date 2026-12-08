@@ -1,18 +1,26 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { AREAS } from '../areas'
+import { AREAS, filhosDe } from '../areas'
 import { NOME_NIVEL } from '../supabase'
 
-// Atalhos que o gerente de loja usa no dia a dia
+// Atalhos que o gerente de loja usa no dia a dia (fora do Hortifruti)
 const ATALHOS = [
-  { id: 'hortifruti', texto: 'Estoque, perda e fechamento do HORT da loja' },
   { id: 'recebimento', texto: 'Notas recebidas e divergências' },
   { id: 'escalas', texto: 'Escala da equipe' },
   { id: 'ti', texto: 'Abrir chamado para a TI' },
 ]
 
+function Icone({ d }: { d: string }) {
+  return (
+    <span className="icone">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+    </span>
+  )
+}
+
 export default function Loja() {
   const { nivel } = useAuth()
+  const hort = filhosDe('loja').filter((a) => nivel(a.id) !== 'sem_acesso')
   const atalhos = ATALHOS.filter((a) => nivel(a.id) !== 'sem_acesso')
 
   return (
@@ -22,26 +30,44 @@ export default function Loja() {
         <h1>Loja</h1>
       </header>
 
-      <section className="grupo-areas" aria-label="Atalhos">
-        <h2 className="grupo-titulo">Atalhos</h2>
-        <div className="grade">
-          {atalhos.map((a) => {
-            const area = AREAS.find((x) => x.id === a.id)!
-            return (
-              <Link key={a.id} to={`/area/${a.id}`} className="cartao cartao-link">
-                <span className="icone">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={area.icone} /></svg>
-                </span>
+      {hort.length > 0 && (
+        <section className="grupo-areas" aria-label="Hortifruti da loja">
+          <h2 className="grupo-titulo">Hortifruti (HORT)</h2>
+          <div className="grade">
+            {hort.map((a) => (
+              <Link key={a.id} to={`/area/${a.id}?de=loja`} className="cartao cartao-link">
+                <Icone d={a.icone} />
                 <div>
-                  <h3>{area.nome}</h3>
-                  <p>{a.texto}</p>
+                  <h3>{a.nome}</h3>
+                  <p>{a.resumo}</p>
                 </div>
-                <span className="estado">{NOME_NIVEL[nivel(a.id)]} →</span>
+                <span className="estado">{a.pronta ? 'Abrir →' : 'Em construção'}</span>
               </Link>
-            )
-          })}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {atalhos.length > 0 && (
+        <section className="grupo-areas" aria-label="Atalhos">
+          <h2 className="grupo-titulo">Atalhos</h2>
+          <div className="grade">
+            {atalhos.map((a) => {
+              const area = AREAS.find((x) => x.id === a.id)!
+              return (
+                <Link key={a.id} to={`/area/${a.id}`} className="cartao cartao-link">
+                  <Icone d={area.icone} />
+                  <div>
+                    <h3>{area.nome}</h3>
+                    <p>{a.texto}</p>
+                  </div>
+                  <span className="estado">{area.pronta ? 'Abrir →' : 'Em construção'}</span>
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="cartao" style={{ maxWidth: 720 }}>
         <h3>Em construção para a loja</h3>
