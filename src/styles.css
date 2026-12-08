@@ -432,3 +432,16 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .modal-caixa { width: 100%; border-radius: 16px 16px 0 0; padding-bottom: 24px; }
   .campo input, .campo select { font-size: 16px; }
 }
+
+/* ---------- Tons por situação (claros, misturados com a cor do cartão de cada tema) ---------- */
+.linha-tom {
+  --tom: #8a8f98;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--tom) 13%, var(--cartao-2));
+  border: 1px solid color-mix(in srgb, var(--tom) 28%, transparent);
+  border-left: 5px solid color-mix(in srgb, var(--tom) 75%, var(--cartao));
+}
+.tom-ok { --tom: #2f9e5b; }
+.tom-espera { --tom: #e0a106; }
+.tom-recusa { --tom: #d64545; }
+.tom-texto { font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--tom) 72%, var(--texto)); }

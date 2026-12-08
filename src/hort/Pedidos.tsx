@@ -130,7 +130,7 @@ export function PedidosFiliais() {
           {exclusoes.map((e) => {
             const f = porFilial[e.filial_id]
             return (
-              <div key={e.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 10, borderRadius: 10, background: 'var(--cartao-2)' }}>
+              <div key={e.id} className="linha-tom tom-espera">
                 <div style={{ display: 'grid', gap: 2, flex: '1 1 240px' }}>
                   <strong style={{ fontSize: 14 }}>{f ? `${f.codigo} · ${f.nome} — ` : ''}{e.descricao}</strong>
                   <span className="kpi-nota">Motivo: {e.motivo} · {e.pedido_nome.split(' ')[0]} às {hora(e.pedido_em)}</span>
@@ -164,7 +164,7 @@ export function PedidosFiliais() {
                 const pr = produtos[p.produto_id]
                 const meus = alertas.filter((a) => a.pedido_id === p.id)
                 return (
-                  <div key={p.id} style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cartao-2)' }}>
+                  <div key={p.id} className={`linha-tom ${p.status === 'pendente' ? 'tom-espera' : p.status === 'recusado' ? 'tom-recusa' : 'tom-ok'}`} style={{ display: 'grid' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       {pr && <FiguraProduto nome={pr.nome} foto={pr.foto_url} tamanho={52} />}
                       <div style={{ display: 'grid', gap: 2, flex: '1 1 200px' }}>
