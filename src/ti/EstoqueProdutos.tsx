@@ -1,0 +1,276 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { supabase } from '../supabase'
+import { useAuth } from '../auth'
+import { lerNFe, type NotaLida } from '../hort/nfe'
+
+// Estoque TI · Produtos: peças e consumíveis contados por quantidade
+export interface ProdutoTI { id: number; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
+interface Mov { id: number; produto_id: number; tipo: string; quantidade: number; valor_unit: number | null; nota: string | null; fornecedor: string | null; chamado_id: number | null; observacao: string | null; lancado_em: string }
+
+const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const qtd = (n: number, u: string) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${u}`
+const CATEGORIAS = ['Toner / cartucho', 'Periférico', 'Cabo / conector', 'Peça / componente', 'Rede', 'Bobina / etiqueta', 'Outro']
+const UNIDADES = ['un', 'cx', 'pct', 'm', 'rolo']
+const baixo = (p: ProdutoTI) => p.estoque_minimo > 0 && Number(p.quantidade) <= Number(p.estoque_minimo)
+
+export function useProdutosTI() {
+  const [lista, setLista] = useState<ProdutoTI[]>([])
+  async function carregar() {
+    const { data } = await supabase.from('ti_produtos').select('*').order('nome')
+    setLista((data as ProdutoTI[]) ?? [])
+  }
+  useEffect(() => { carregar() }, [])
+  return { produtos: lista, recarregar: carregar }
+}
+
+export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
+  const { produtos, recarregar } = useProdutosTI()
+  const [modo, setModo] = useState<'' | 'novo' | 'xml'>('')
+  const [editar, setEditar] = useState<ProdutoTI | null>(null)
+  const [mov, setMov] = useState<ProdutoTI | null>(null)
+  const [hist, setHist] = useState<number | null>(null)
+  const [busca, setBusca] = useState('')
+  const lista = produtos.filter((p) => !busca || p.nome.toLowerCase().includes(busca.toLowerCase()))
+  const abaixo = produtos.filter((p) => p.ativo && baixo(p))
+
+  return (
+    <>
+      {gerenciar && !modo && !editar && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="botao" onClick={() => setModo('novo')}>+ Cadastrar produto</button>
+          <button type="button" className="botao-sec" onClick={() => setModo('xml')}>📄 Importar XML da NF</button>
+        </div>
+      )}
+      {(modo === 'novo' || editar) && <FormProduto atual={editar ?? undefined} fechar={() => { setModo(''); setEditar(null) }} feito={() => { setModo(''); setEditar(null); recarregar() }} />}
+      {modo === 'xml' && <XmlProdutos produtos={produtos} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
+      {mov && <Movimento p={mov} fechar={() => setMov(null)} feito={() => { setMov(null); recarregar() }} />}
+
+      {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map((p) => p.nome).join(', ')}</div>}
+      <div className="campo" style={{ maxWidth: 360 }}><label htmlFor="pt-busca">Buscar produto</label><input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse" /></div>
+      {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+          {lista.map((p) => (
+            <li key={p.id} className={`linha-tom ${!p.ativo ? '' : baixo(p) ? 'tom-recusa' : 'tom-ok'}`} style={{ display: 'grid', gap: 6, opacity: p.ativo ? 1 : 0.6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{p.categoria ?? 'sem categoria'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span>
+                <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {gerenciar && <button type="button" className="botao-sec" onClick={() => setMov(p)}>± Entrada / saída</button>}
+                {gerenciar && <button type="button" className="botao-sec" onClick={() => setEditar(p)}>Editar</button>}
+                <button type="button" className="botao-sec" onClick={() => setHist(hist === p.id ? null : p.id)}>{hist === p.id ? 'Fechar histórico' : 'Histórico'}</button>
+              </div>
+              {hist === p.id && <Historico p={p} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI; nomeInicial?: string; fechar: () => void; feito: (id?: number) => void }) {
+  const { simulando } = useAuth()
+  const [f, setF] = useState({ nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', ativo: atual?.ativo ?? true })
+  const [erro, setErro] = useState('')
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (f.nome.trim().length < 2) { setErro('Preencha o nome.'); return }
+    const dados = { nome: f.nome.trim(), categoria: f.categoria || null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
+    const r = atual ? await supabase.from('ti_produtos').update(dados).eq('id', atual.id).select('id').single() : await supabase.from('ti_produtos').insert(dados).select('id').single()
+    if (r.error) { setErro(r.error.code === '23505' ? 'Já existe produto com esse código de barras.' : 'Não foi possível salvar.'); return }
+    feito((r.data as { id: number }).id)
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>{atual ? 'Editar produto' : 'Novo produto'}</h3>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="fp-nome">Nome</label><input id="fp-nome" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} placeholder="Ex.: Toner HP 105A" /></div>
+        <div className="campo curto"><label htmlFor="fp-cat">Categoria</label><select id="fp-cat" value={f.categoria} onChange={(e) => setF({ ...f, categoria: e.target.value })}><option value="">—</option>{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></div>
+      </div>
+      <div className="form-linha">
+        <div className="campo curto"><label htmlFor="fp-un">Unidade</label><select id="fp-un" value={f.unidade} onChange={(e) => setF({ ...f, unidade: e.target.value })}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="fp-min">Estoque mínimo</label><input id="fp-min" inputMode="decimal" value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value })} /></div>
+        <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label><input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} /></div>
+      </div>
+      {atual && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>}
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+function Movimento({ p, fechar, feito }: { p: ProdutoTI; fechar: () => void; feito: () => void }) {
+  const { simulando } = useAuth()
+  const [tipo, setTipo] = useState<'entrada' | 'saida' | 'ajuste'>('entrada')
+  const [q, setQ] = useState('')
+  const [valor, setValor] = useState('')
+  const [obs, setObs] = useState('')
+  const [erro, setErro] = useState('')
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    const n = Number(q.replace(',', '.'))
+    if (!n || (tipo !== 'ajuste' && n < 0)) { setErro('Informe a quantidade.'); return }
+    if (tipo !== 'entrada' && obs.trim().length < 3) { setErro('Escreva o motivo.'); return }
+    const { error } = await supabase.from('ti_produto_movs').insert({ produto_id: p.id, tipo, quantidade: n, valor_unit: tipo === 'entrada' && valor ? Number(valor.replace(',', '.')) : null, observacao: obs.trim() || null })
+    if (error) { setErro(error.message.includes('insuficiente') ? `Estoque insuficiente: tem ${qtd(p.quantidade, p.unidade)}.` : 'Não foi possível salvar.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>{p.nome} · tem {qtd(p.quantidade, p.unidade)}</h3>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {([['entrada', '+ Entrada'], ['saida', '− Saída'], ['ajuste', '± Ajuste (contagem)']] as const).map(([k, v]) => <button key={k} type="button" className={`nivel-btn${tipo === k ? ' ativo' : ''}`} onClick={() => setTipo(k)}>{v}</button>)}
+      </div>
+      <div className="form-linha">
+        <div className="campo curto"><label htmlFor="mv-q">{tipo === 'ajuste' ? 'Diferença (+ ou −)' : 'Quantidade'}</label><input id="mv-q" inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        {tipo === 'entrada' && <div className="campo curto"><label htmlFor="mv-v">Valor unitário (R$)</label><input id="mv-v" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></div>}
+        <div className="campo"><label htmlFor="mv-o">{tipo === 'entrada' ? 'Observação' : 'Motivo'}</label><input id="mv-o" value={obs} onChange={(e) => setObs(e.target.value)} placeholder={tipo === 'saida' ? 'Ex.: troca de toner no RH (use o chamado quando houver)' : ''} /></div>
+      </div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+function Historico({ p }: { p: ProdutoTI }) {
+  const [movs, setMovs] = useState<Mov[] | null>(null)
+  useEffect(() => { supabase.from('ti_produto_movs').select('*').eq('produto_id', p.id).order('lancado_em', { ascending: false }).limit(30).then(({ data }) => setMovs((data as Mov[]) ?? [])) }, [p.id])
+  if (!movs) return <span className="kpi-nota">Carregando…</span>
+  if (!movs.length) return <span className="kpi-nota">Sem movimentos.</span>
+  return (
+    <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 14 }}>
+      {movs.map((m) => (
+        <li key={m.id}>{new Date(m.lancado_em).toLocaleDateString('pt-BR')} · <strong>{m.tipo === 'entrada' ? '+' : m.tipo === 'saida' ? '−' : '±'}{qtd(Math.abs(m.quantidade), p.unidade)}</strong>
+          {m.nota ? ` · NF ${m.nota}` : ''}{m.fornecedor ? ` · ${m.fornecedor}` : ''}{m.valor_unit != null ? ` · ${brl(m.valor_unit)} un` : ''}{m.chamado_id ? ` · chamado #${m.chamado_id}` : ''}{m.observacao ? ` · ${m.observacao}` : ''}</li>
+      ))}
+    </ul>
+  )
+}
+
+// Entrada de produtos pelo XML da NF-e
+interface LinhaP { n: number; incluir: boolean; descricao: string; codigo: string; ean: string | null; quantidade: number; valorUnit: number; produto: string }
+function XmlProdutos({ produtos, fechar, feito }: { produtos: ProdutoTI[]; fechar: () => void; feito: () => void }) {
+  const { simulando } = useAuth()
+  const [nota, setNota] = useState<NotaLida | null>(null)
+  const [linhas, setLinhas] = useState<LinhaP[]>([])
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+
+  async function abrir(arq?: File) {
+    if (!arq) return
+    setErro('')
+    try {
+      const n = lerNFe(await arq.text())
+      if (!n.itens.length) throw new Error()
+      const { data: vinc } = await supabase.from('ti_produto_vinculos').select('codigo, produto_id').eq('fornecedor_doc', n.emitente.documento)
+      const porCod = Object.fromEntries(((vinc as { codigo: string; produto_id: number }[]) ?? []).map((v) => [v.codigo, v.produto_id]))
+      setNota(n)
+      setLinhas(n.itens.map((it) => {
+        const achado = porCod[it.codigo] ?? produtos.find((p) => it.ean && p.ean === it.ean)?.id
+        return { n: it.n, incluir: true, descricao: it.descricao, codigo: it.codigo, ean: it.ean, quantidade: it.quantidade, valorUnit: it.quantidade ? Math.round((it.valorTotal / it.quantidade) * 100) / 100 : 0, produto: achado ? String(achado) : 'novo' }
+      }))
+    } catch { setErro('Não consegui ler esse arquivo. Envie o XML da NF-e.') }
+  }
+  const muda = (i: number, d: Partial<LinhaP>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...d } : l)))
+
+  async function salvar() {
+    if (!nota) return
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    const sel = linhas.filter((l) => l.incluir && l.quantidade > 0)
+    if (!sel.length) { setErro('Marque pelo menos um item.'); return }
+    setSalvando(true); setErro('')
+    const movs = []
+    for (const l of sel) {
+      let id = Number(l.produto)
+      if (l.produto === 'novo') {
+        const ean = l.ean && !produtos.some((p) => p.ean === l.ean) ? l.ean : null
+        const r = await supabase.from('ti_produtos').insert({ nome: l.descricao.slice(0, 120), ean }).select('id').single()
+        if (r.error) { setSalvando(false); setErro(`Não foi possível criar o produto do item ${l.n}.`); return }
+        id = (r.data as { id: number }).id
+      }
+      await supabase.from('ti_produto_vinculos').upsert({ fornecedor_doc: nota.emitente.documento, codigo: l.codigo, produto_id: id })
+      movs.push({ produto_id: id, tipo: 'entrada', quantidade: l.quantidade, valor_unit: l.valorUnit || null, nota: nota.numero, fornecedor: nota.emitente.nome || null, observacao: 'Entrada por XML' })
+    }
+    const { error } = await supabase.from('ti_produto_movs').insert(movs)
+    setSalvando(false)
+    if (error) { setErro('Não foi possível dar entrada.'); return }
+    feito()
+  }
+
+  return (
+    <div className="cartao form">
+      <h3>📄 Entrada de produtos pelo XML da NF</h3>
+      {!nota ? <div className="campo"><label htmlFor="xp-arq">Arquivo XML da NF-e</label><input id="xp-arq" type="file" accept=".xml,text/xml" onChange={(e) => abrir(e.target.files?.[0])} /></div> : (
+        <>
+          <div className="linha-tom">NF {nota.numero} · {nota.emitente.nome} · {nota.emissao.split('-').reverse().join('/')} · {brl(nota.valorTotal)}</div>
+          {linhas.map((l, i) => (
+            <div key={l.n} className={`linha-tom ${l.incluir ? 'tom-ok' : ''}`} style={{ display: 'grid', gap: 8, opacity: l.incluir ? 1 : 0.55 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={l.incluir} onChange={(e) => muda(i, { incluir: e.target.checked })} /><strong>{l.descricao}</strong></label>
+              {l.incluir && (
+                <div className="form-linha">
+                  <div className="campo"><label htmlFor={`xpp-${i}`}>Produto do estoque</label>
+                    <select id={`xpp-${i}`} value={l.produto} onChange={(e) => muda(i, { produto: e.target.value })}>
+                      <option value="novo">+ Criar produto novo com este nome</option>
+                      {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                    </select></div>
+                  <div className="campo curto"><label htmlFor={`xpq-${i}`}>Quantidade</label><input id={`xpq-${i}`} inputMode="decimal" value={String(l.quantidade).replace('.', ',')} onChange={(e) => muda(i, { quantidade: Number(e.target.value.replace(',', '.')) || 0 })} /></div>
+                  <div className="campo curto"><label>Valor un.</label><input value={brl(l.valorUnit)} disabled /></div>
+                </div>
+              )}
+            </div>
+          ))}
+          <span className="kpi-nota">Na próxima nota do mesmo fornecedor, o produto já vem ligado sozinho.</span>
+        </>
+      )}
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {nota && <button type="button" className="botao" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Dar entrada'}</button>}
+        <button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
+// No chamado: produtos usados (baixa no estoque)
+export function ProdutosNoChamado({ chamado, filial, equipe, encerrado }: { chamado: number; filial: number | null; equipe: boolean; encerrado: boolean }) {
+  const { simulando } = useAuth()
+  const [usados, setUsados] = useState<(Mov & { ti_produtos: { nome: string; unidade: string } | null })[]>([])
+  const [produtos, setProdutos] = useState<ProdutoTI[]>([])
+  const [abrir, setAbrir] = useState(false)
+  const [p, setP] = useState('')
+  const [q, setQ] = useState('1')
+  const [erro, setErro] = useState('')
+  async function carregar() {
+    const { data } = await supabase.from('ti_produto_movs').select('*, ti_produtos(nome, unidade)').eq('chamado_id', chamado).order('lancado_em')
+    setUsados((data as typeof usados) ?? [])
+  }
+  useEffect(() => { carregar() }, [chamado])
+  useEffect(() => { if (abrir) supabase.from('ti_produtos').select('*').eq('ativo', true).gt('quantidade', 0).order('nome').then(({ data }) => setProdutos((data as ProdutoTI[]) ?? [])) }, [abrir])
+  async function usar() {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    const n = Number(q.replace(',', '.'))
+    if (!p || !n || n <= 0) { setErro('Escolha o produto e a quantidade.'); return }
+    const { error } = await supabase.from('ti_produto_movs').insert({ produto_id: Number(p), tipo: 'saida', quantidade: n, chamado_id: chamado, filial_id: filial, observacao: `Usado no chamado #${chamado}` })
+    if (error) { setErro(error.message.includes('insuficiente') ? 'Estoque insuficiente.' : 'Não foi possível dar baixa.'); return }
+    setErro(''); setAbrir(false); setP(''); setQ('1'); carregar()
+  }
+  if (!usados.length && (!equipe || encerrado)) return null
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {usados.length > 0 && <span className="kpi-nota">🧰 Produtos usados: {usados.map((m) => `${qtd(m.quantidade, m.ti_produtos?.unidade ?? '')} ${m.ti_produtos?.nome ?? ''}`).join(' · ')}</span>}
+      {equipe && !encerrado && (abrir ? (
+        <div className="form-linha" style={{ alignItems: 'flex-end' }}>
+          <div className="campo" style={{ flex: 1, minWidth: 200 }}><label htmlFor={`up-${chamado}`}>Produto do Estoque TI</label>
+            <select id={`up-${chamado}`} value={p} onChange={(e) => setP(e.target.value)}><option value="">{produtos.length ? 'Escolha…' : 'Nenhum produto com saldo'}</option>{produtos.map((x) => <option key={x.id} value={x.id}>{x.nome} (tem {qtd(x.quantidade, x.unidade)})</option>)}</select></div>
+          <div className="campo curto"><label htmlFor={`uq-${chamado}`}>Qtd.</label><input id={`uq-${chamado}`} inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <button type="button" className="botao" onClick={usar}>Dar baixa</button>
+          <button type="button" className="botao-sec" onClick={() => setAbrir(false)}>Cancelar</button>
+        </div>
+      ) : <button type="button" className="botao-sec" style={{ justifySelf: 'start' }} onClick={() => setAbrir(true)}>🧰 Usar produto do estoque</button>)}
+      {erro && <span className="kpi-nota" style={{ color: 'var(--alerta)' }}>{erro}</span>}
+    </div>
+  )
+}

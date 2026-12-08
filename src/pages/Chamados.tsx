@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
+import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import PainelTI from './PainelTI'
@@ -384,6 +385,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
       )}
       {!equipe && <span><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span></span>}
       <AtendimentoChamado chamado={c} equipe={equipe} onMudou={onMudou} />
+      <ProdutosNoChamado chamado={c.id} filial={c.filial_id} equipe={equipe} encerrado={['resolvido', 'cancelado'].includes(c.status)} />
 
       <div className="conversa">
         {msgs.length === 0 && <p className="acessos-nota">Nenhuma mensagem ainda.</p>}

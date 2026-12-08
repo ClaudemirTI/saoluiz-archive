@@ -8,6 +8,7 @@ import { hojeISO } from '../hort/comum'
 import { lerNFe, type NotaLida } from '../hort/nfe'
 import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
+import { ProdutosTI } from '../ti/EstoqueProdutos'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -128,7 +129,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [setor, setSetor] = useState('')
   const [tipo, setTipo] = useState('')
   const [situacao, setSituacao] = useState('acervo')
-  const [novo, setNovo] = useState(false)
+  const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
   const lista = equips.filter((e) =>
     (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
@@ -139,7 +140,6 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   return (
     <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        {gerenciar && !novo && <button type="button" className="botao" onClick={() => setNovo(true)}>+ Novo equipamento</button>}
         <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
           <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
         <div className="campo curto"><label htmlFor="p-set">Setor</label>
@@ -171,7 +171,25 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
           )
         })}
       </section>
-      {novo && <FormEquip filiais={filiais} setores={setores} fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
+      {gerenciar && !novo && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="botao" onClick={() => setNovo('escolher')}>+ Adicionar equipamento{filial ? ` na ${nomeFilial[Number(filial)]}` : ''}</button>
+          <button type="button" className="botao-sec" onClick={() => setNovo('transferir')}>⇄ Transferir equipamento</button>
+        </div>
+      )}
+      {novo === 'escolher' && (
+        <div className="cartao" style={{ gap: 10 }}>
+          <h3>Adicionar equipamento{filial ? ` · ${nomeFilial[Number(filial)]}` : ''}</h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="botao" onClick={() => setNovo('mao')}>✍️ Preencher à mão</button>
+            <button type="button" className="botao-sec" onClick={() => setNovo('xml')}>📄 Pelo XML da NF</button>
+            <button type="button" className="botao-sec" onClick={() => setNovo('')}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {novo === 'mao' && <FormEquip filiais={filiais} setores={setores} filialPadrao={filial ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} />}
+      {novo === 'xml' && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} filialPadrao={filial ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
+      {novo === 'transferir' && <Transferir equips={lista} filiais={filiais} setores={setores} nomeFilial={nomeFilial} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
       <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
         <p className="kpi-nota">{equips.length === 0 ? (gerenciar ? 'Nenhum equipamento ainda. Cadastre ou importe uma planilha.' : 'Nenhum equipamento do seu setor cadastrado ainda.') : 'Nada encontrado com esses filtros.'}</p>
@@ -203,10 +221,10 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 
 // ---------- Cadastro / edição ----------
 type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
-function FormEquip({ filiais, setores, atual, reserva, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; fechar: () => void; salvo: (plaqueta: string) => void }) {
+function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; filialPadrao?: number; fechar: () => void; salvo: (plaqueta: string) => void }) {
   const ini: FormDados = {
     plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '',
-    descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
+    descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : filialPadrao ? String(filialPadrao) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
     compra_data: atual?.compra_data ?? '', compra_valor: atual?.compra_valor != null ? String(atual.compra_valor).replace('.', ',') : '', compra_nota: atual?.compra_nota ?? '',
     fornecedor: atual?.fornecedor ?? '', garantia_ate: atual?.garantia_ate ?? '', observacao: atual?.observacao ?? '',
   }
@@ -815,6 +833,7 @@ function NoTerceiro({ e, gerenciar, simulando, feito }: { e: Equip; gerenciar: b
 function EstoqueTI({ equips, nomeFilial, carregando, abrir, gerenciar, filiais, setores, recarregar }: { equips: Equip[]; nomeFilial: Record<number, string>; carregando: boolean; abrir: (p: string) => void; gerenciar: boolean; filiais: Filial[]; setores: Setor[]; recarregar: () => void }) {
   const [novo, setNovo] = useState(false)
   const [xml, setXml] = useState(false)
+  const [parte, setParte] = useState<'produtos' | 'reservas'>('produtos')
   const reservas = equips.filter((e) => e.situacao === 'reserva')
   const mobil = equips.filter((e) => e.situacao === 'mobilizado')
   const conserto = equips.filter((e) => e.situacao === 'manutencao')
@@ -829,18 +848,26 @@ function EstoqueTI({ equips, nomeFilial, carregando, abrir, gerenciar, filiais, 
   )
   const lista = { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' } as const
   if (carregando) return <p className="kpi-nota">Carregando…</p>
+  const seletor = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Estoque TI">
+      <button type="button" className={`nivel-btn${parte === 'produtos' ? ' ativo' : ''}`} onClick={() => setParte('produtos')}>🧰 Produtos (peças e consumíveis)</button>
+      <button type="button" className={`nivel-btn${parte === 'reservas' ? ' ativo' : ''}`} onClick={() => setParte('reservas')}>🖨️ Equipamentos reserva ({reservas.length})</button>
+    </div>
+  )
+  if (parte === 'produtos') return <>{seletor}<ProdutosTI gerenciar={gerenciar} /></>
   return (
     <>
+      {seletor}
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
         <div className="cartao"><span className="kpi-rotulo">Disponível no TI</span><span className="kpi-valor">{reservas.length}</span><span className="kpi-nota">reservas / retaguarda</span></div>
         <div className="cartao"><span className="kpi-rotulo">Mobilizado</span><span className="kpi-valor">{mobil.length}</span><span className="kpi-nota">cobrindo chamados</span></div>
         <div className="cartao"><span className="kpi-rotulo">Em conserto</span><span className="kpi-valor">{conserto.length}</span><span className="kpi-nota">interno ou terceiros</span></div>
       </section>
       {gerenciar && !novo && !xml && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="botao" onClick={() => setNovo(true)}>+ Adicionar produto</button>
-        <button type="button" className="botao-sec" onClick={() => setXml(true)}>📄 Adicionar pelo XML da NF</button>
+        <button type="button" className="botao" onClick={() => setNovo(true)}>+ Cadastrar equipamento reserva</button>
+        <button type="button" className="botao-sec" onClick={() => setXml(true)}>📄 Reservas pelo XML da NF</button>
       </div>}
-      {xml && <EntradaXmlTI equips={equips} filiais={filiais} fechar={() => setXml(false)} feito={() => { setXml(false); recarregar() }} />}
+      {xml && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva fechar={() => setXml(false)} feito={() => { setXml(false); recarregar() }} />}
       {novo && <FormEquip filiais={filiais} setores={setores} reserva fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
       <p className="acessos-nota" style={{ margin: 0 }}>Todo equipamento marcado como <strong>Reserva</strong> fica no setor TI e aparece aqui. Para mandar uma reserva cobrir outra filial, use <strong>🔁 Mobilizar reserva</strong> dentro do chamado.</p>
       {porTipo.length === 0 ? <p className="kpi-nota">Nenhuma reserva no Estoque TI.</p> : porTipo.map(([tipo, itens]) => (
@@ -861,11 +888,12 @@ function EstoqueTI({ equips, nomeFilial, carregando, abrir, gerenciar, filiais, 
 interface LinhaXml { n: number; incluir: boolean; tipo: string; descricao: string; codigo: string; valorUnit: number; plaquetas: string[]; series: string[] }
 const palpiteTipo = (d: string) => TIPO_ALIAS.find(([r]) => r.test(semAcento(d)))?.[1] ?? 'outro'
 
-function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; filiais: Filial[]; fechar: () => void; feito: () => void }) {
+function EntradaXmlTI({ equips, filiais, setores, reserva, filialPadrao, fechar, feito }: { equips: Equip[]; filiais: Filial[]; setores: Setor[]; reserva?: boolean; filialPadrao?: number; fechar: () => void; feito: () => void }) {
+  const [setor, setSetor] = useState('')
   const { simulando } = useAuth()
   const [nota, setNota] = useState<NotaLida | null>(null)
   const [linhas, setLinhas] = useState<LinhaXml[]>([])
-  const [filial, setFilial] = useState(filiais[0] ? String(filiais[0].id) : '')
+  const [filial, setFilial] = useState(filialPadrao ? String(filialPadrao) : filiais[0] ? String(filiais[0].id) : '')
   const [garantia, setGarantia] = useState('')
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -907,7 +935,7 @@ function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; fil
         usadas.add(pl.toUpperCase())
         rows.push({
           plaqueta: pl, tipo: l.tipo, modelo: l.descricao.slice(0, 120), numero_serie: l.series[k].trim() || null,
-          descricao: `Cód. fornecedor ${l.codigo}`, filial_id: Number(filial), situacao: 'reserva',
+          descricao: `Cód. fornecedor ${l.codigo}`, filial_id: Number(filial), situacao: reserva ? 'reserva' : 'em_uso', setor_id: !reserva && setor ? Number(setor) : null,
           compra_data: nota.emissao || null, compra_valor: l.valorUnit || null, compra_nota: nota.numero,
           fornecedor: nota.emitente.nome || null, garantia_ate: garantia || null,
         })
@@ -923,7 +951,7 @@ function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; fil
 
   return (
     <div className="cartao form">
-      <h3>📄 Adicionar ao Estoque TI pelo XML da NF</h3>
+      <h3>📄 {reserva ? 'Equipamentos reserva pelo XML da NF' : 'Equipamentos da loja pelo XML da NF'}</h3>
       {!nota ? (
         <div className="campo"><label htmlFor="xml-ti">Arquivo XML da NF-e</label><input id="xml-ti" type="file" accept=".xml,text/xml" onChange={(e) => abrirArquivo(e.target.files?.[0])} /></div>
       ) : (
@@ -931,7 +959,8 @@ function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; fil
           <div className="linha-tom">NF {nota.numero}{nota.serie ? `/${nota.serie}` : ''} · {nota.emitente.nome} · emitida em {nota.emissao.split('-').reverse().join('/')} · {nota.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
           {jaLancada && <div className="aviso aviso-erro">⚠️ Já existem equipamentos com esta NF e este fornecedor. Confira para não lançar duas vezes.</div>}
           <div className="form-linha">
-            <div className="campo"><label htmlFor="xml-fil">Filial onde fica guardado</label><select id="xml-fil" value={filial} onChange={(e) => setFilial(e.target.value)}>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+            {!reserva && <div className="campo"><label htmlFor="xml-set">Setor</label><select id="xml-set" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Sem setor</option>{setores.filter((x) => x.ativo).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></div>}
+            <div className="campo"><label htmlFor="xml-fil">{reserva ? 'Filial onde fica guardado' : 'Filial'}</label><select id="xml-fil" value={filial} onChange={(e) => setFilial(e.target.value)}>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
             <div className="campo"><label htmlFor="xml-gar">Garantia até (opcional)</label><input id="xml-gar" type="date" value={garantia} onChange={(e) => setGarantia(e.target.value)} /></div>
           </div>
           {linhas.map((l, i) => (
@@ -961,9 +990,45 @@ function EntradaXmlTI({ equips, filiais, fechar, feito }: { equips: Equip[]; fil
       )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
-        {nota && <button type="button" className="botao" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : `Adicionar ${total} ao Estoque TI`}</button>}
+        {nota && <button type="button" className="botao" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : reserva ? `Adicionar ${total} ao Estoque TI` : `Adicionar ${total} equipamento(s)`}</button>}
         <button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button>
       </div>
     </div>
+  )
+}
+
+// Transferir equipamento entre lojas/setores (fica no histórico)
+function Transferir({ equips, filiais, setores, nomeFilial, fechar, feito }: { equips: Equip[]; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; fechar: () => void; feito: () => void }) {
+  const { simulando } = useAuth()
+  const [eq, setEq] = useState('')
+  const [filial, setFilial] = useState('')
+  const [setor, setSetor] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [erro, setErro] = useState('')
+  const lista = equips.filter((e) => !['mobilizado', 'baixado'].includes(e.situacao))
+  const atual = lista.find((e) => String(e.id) === eq)
+  async function salvar(ev: FormEvent) {
+    ev.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (!atual || !filial) { setErro('Escolha o equipamento e a loja de destino.'); return }
+    if (motivo.trim().length < 3) { setErro('Escreva o motivo (fica no histórico).'); return }
+    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: atual.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: atual.situacao, p_motivo: `Transferido: ${motivo.trim()}` })
+    if (error) { setErro('Não foi possível transferir.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate>
+      <h3>⇄ Transferir equipamento</h3>
+      <div className="campo"><label htmlFor="tr-eq">Equipamento</label>
+        <select id="tr-eq" value={eq} onChange={(e) => setEq(e.target.value)}><option value="">{lista.length ? 'Escolha…' : 'Nenhum equipamento nesta lista'}</option>
+          {lista.map((e) => <option key={e.id} value={e.id}>{TIPOS[e.tipo]?.icone} {e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome} · {nomeFilial[e.filial_id]}</option>)}</select></div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="tr-f">Para a loja</label><select id="tr-f" value={filial} onChange={(e) => setFilial(e.target.value)}><option value="">Escolha…</option>{filiais.filter((f) => !atual || f.id !== atual.filial_id).map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}</select></div>
+        <div className="campo"><label htmlFor="tr-s">Setor</label><select id="tr-s" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+      </div>
+      <div className="campo"><label htmlFor="tr-m">Motivo</label><input id="tr-m" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: loja nova; troca entre caixas; remanejamento" /></div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Transferir</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
   )
 }

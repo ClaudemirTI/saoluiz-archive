@@ -126,8 +126,11 @@ export function MobilizadosAgora({ filiais }: { filiais: { id: number; codigo: s
 // Painel da TI: resumo do Estoque TI (reservas disponíveis por tipo)
 export function EstoqueTIResumo() {
   const [r, setR] = useState<{ tipo: string; situacao: string }[]>([])
+  const [baixos, setBaixos] = useState<string[]>([])
   useEffect(() => {
     supabase.from('ti_equipamentos').select('tipo, situacao').in('situacao', ['reserva', 'mobilizado', 'manutencao']).then(({ data }) => setR((data as { tipo: string; situacao: string }[]) ?? []))
+    supabase.from('ti_produtos').select('nome, quantidade, estoque_minimo').eq('ativo', true).gt('estoque_minimo', 0).then(({ data }) =>
+      setBaixos(((data as { nome: string; quantidade: number; estoque_minimo: number }[]) ?? []).filter((p) => Number(p.quantidade) <= Number(p.estoque_minimo)).map((p) => p.nome)))
   }, [])
   const res = r.filter((x) => x.situacao === 'reserva')
   const porTipo = Object.entries(res.reduce<Record<string, number>>((a, x) => { a[x.tipo] = (a[x.tipo] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1])
@@ -138,6 +141,7 @@ export function EstoqueTIResumo() {
       {porTipo.length > 0 ? (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{porTipo.map(([t, n]) => <span key={t} className="etiqueta ativo">{NOMES[t] ?? t}: {n}</span>)}</div>
       ) : <span className="kpi-nota">Nenhuma reserva cadastrada. Marque equipamentos como "Reserva" no Patrimônio.</span>}
+      {baixos.length > 0 && <span className="linha-tom tom-recusa">⚠️ Produtos no mínimo: {baixos.join(', ')}</span>}
       <span className="estado">Abrir Estoque TI →</span>
     </Link>
   )
