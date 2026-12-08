@@ -462,3 +462,29 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .etiqueta-qr strong { font-size: 12pt; }
   .etiqueta-titulo { font-weight: 700; font-size: 6pt; text-transform: uppercase; }
 }
+
+/* ---------- Painel de TI: calendário ---------- */
+.painel-ti { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+.calendario { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-sem { font-size: 11px; font-weight: 800; color: var(--apagado); text-transform: uppercase; text-align: center; padding: 4px 0; }
+.cal-dia {
+  min-height: 92px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; padding: 4px; border-radius: 8px;
+  background: var(--cartao-2); border: 1px solid transparent; color: var(--texto); font: inherit; text-align: left; cursor: pointer; overflow: hidden;
+}
+.cal-dia:hover { border-color: var(--borda-2); }
+.cal-dia.fora { opacity: 0.45; }
+.cal-dia.hoje .cal-num { background: var(--acento); color: var(--sobre-acento); }
+.cal-dia.sel { border-color: var(--acento); }
+.cal-num { align-self: flex-start; font-size: 12px; font-weight: 800; min-width: 22px; height: 22px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+.cal-ev {
+  font-size: 11px; line-height: 1.25; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--c) 22%, var(--cartao)); border-left: 3px solid var(--c);
+}
+.cal-ev.feito { text-decoration: line-through; opacity: 0.6; }
+.cal-mais { font-size: 10px; color: var(--apagado); font-weight: 700; }
+@media (max-width: 1000px) { .painel-ti { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .cal-dia { min-height: 48px; padding: 3px; }
+  .cal-ev { font-size: 0; padding: 0; height: 6px; border-radius: 3px; border-left: 0; background: var(--c); }
+  .cal-ev.feito { opacity: 0.35; }
+}

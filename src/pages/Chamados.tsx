@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
+import PainelTI from './PainelTI'
 
 interface Chamado {
   id: number
@@ -104,8 +105,11 @@ export default function Chamados() {
     <>
       <header className="cabecalho">
         <span>{equipe ? 'Equipe de TI: todos os chamados' : 'Seus chamados e os do seu setor'} · {qtdAbertos} em aberto</span>
-        <h1>Chamados de TI</h1>
+        <h1>{equipe ? <>Tecnologia da <em>Informação</em></> : 'Chamados de TI'}</h1>
       </header>
+
+      {equipe && <PainelTI />}
+      {equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Chamados</h2>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <nav className="abas" aria-label="Filtro" style={{ borderBottom: 0 }}>
