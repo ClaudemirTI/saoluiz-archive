@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from './auth'
 import Login from './pages/Login'
@@ -16,8 +16,10 @@ import Area from './pages/Area'
 
 function Protegida({ children, soMaster = false }: { children: ReactNode; soMaster?: boolean }) {
   const { usuario, carregando } = useAuth()
+  const local = useLocation()
   if (carregando) return <div className="carregando">Carregando…</div>
-  if (!usuario) return <Navigate to="/login" replace />
+  // guarda para onde a pessoa ia (ex.: QR da etiqueta) e volta para lá depois do login
+  if (!usuario) return <Navigate to="/login" replace state={{ destino: local.pathname + local.search }} />
   if (soMaster && usuario.papel !== 'master') return <Navigate to="/config/temas" replace />
   return <>{children}</>
 }

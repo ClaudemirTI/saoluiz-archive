@@ -16,7 +16,7 @@ const CONTROLE: Record<string, string> = { km: 'Km', horimetro: 'Horímetro', ne
 
 function periodo(p: string): [string, string, string] {
   const hoje = new Date()
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   if (p === 'mes_passado') {
     const ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1)
     const fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0)

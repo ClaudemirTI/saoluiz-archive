@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import Marca from '../components/Marca'
 import { supabase } from '../supabase'
 import { mascaraCpf, soDigitos } from '../cpf'
@@ -9,12 +9,16 @@ const ERRO_PADRAO = 'CPF ou senha incorretos, ou cadastro ainda não aprovado.'
 
 export default function Login() {
   const { usuario } = useAuth()
+  const local = useLocation()
+  const pedido = (local.state as { destino?: string } | null)?.destino
+  // só caminhos internos do portal
+  const destino = pedido && /^\/(?![\/\\])[^\s]*$/.test(pedido) && !pedido.startsWith('/login') ? pedido : '/'
   const [cpf, setCpf] = useState('')
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
 
-  if (usuario) return <Navigate to="/" replace />
+  if (usuario) return <Navigate to={destino} replace />
 
   async function entrar(e: FormEvent) {
     e.preventDefault()

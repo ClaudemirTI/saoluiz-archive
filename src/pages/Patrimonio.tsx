@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { readSheet } from 'read-excel-file/browser'
 import { supabase, NOME_NIVEL, NOME_PAPEL, type Papel } from '../supabase'
 import { useAuth } from '../auth'
+import { hojeISO } from '../hort/comum'
 
 // Patrimônio de TI · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -273,7 +274,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
 
   const total = despesas.reduce((s, d) => s + Number(d.valor), 0)
   const pct = e.compra_valor ? (total / Number(e.compra_valor)) * 100 : null
-  const garantiaOk = e.garantia_ate && e.garantia_ate >= new Date().toISOString().slice(0, 10)
+  const garantiaOk = e.garantia_ate && e.garantia_ate >= hojeISO()
   const local = (f: number | null, s: number | null) => `${f ? nomeFilial[f] ?? `filial ${f}` : '—'}${s ? ` · ${nomeSetor[s] ?? ''}` : ''}`
 
   return (
@@ -401,7 +402,7 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
 }
 
 function NovaDespesa({ e, chamados, simulando, fechar, feito }: { e: Equip; chamados: ChamadoEq[]; simulando: boolean; fechar: () => void; feito: () => void }) {
-  const [d, setD] = useState({ data: new Date().toISOString().slice(0, 10), tipo: 'peca', descricao: '', valor: '', fornecedor: '', nota: '', chamado_id: chamados[0] && !['resolvido', 'cancelado'].includes(chamados[0].status) ? String(chamados[0].id) : '' })
+  const [d, setD] = useState({ data: hojeISO(), tipo: 'peca', descricao: '', valor: '', fornecedor: '', nota: '', chamado_id: chamados[0] && !['resolvido', 'cancelado'].includes(chamados[0].status) ? String(chamados[0].id) : '' })
   const [erro, setErro] = useState('')
   async function salvar(ev: FormEvent) {
     ev.preventDefault()
