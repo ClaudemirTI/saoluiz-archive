@@ -10,7 +10,7 @@ type Tipo = 'estoque' | 'perda' | 'pedido'
 interface Linha {
   tipo: Tipo; id: number; data: string; produto_id: number; quantidade: number
   quem: string; quando: string; detalhe: string; podeExcluir: boolean; status?: string
-  validado: string | null; aguardando: string
+  validado: string | null; aguardando: string; foto?: string | null
 }
 const NOME_TIPO: Record<Tipo, string> = { estoque: 'Estoque', perda: 'Perda', pedido: 'Pedido' }
 const COR_TIPO: Record<Tipo, string> = { estoque: 'ativo', perda: 'inativa', pedido: 'pendente' }
@@ -28,13 +28,15 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [erro, setErro] = useState('')
   const [exclusoes, setExclusoes] = useState<Exclusao[]>([])
+  const [fotos, setFotos] = useState<Record<string, string>>({})
+  const [ampliada, setAmpliada] = useState<{ url: string; titulo: string } | null>(null)
   const porId = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])), [produtos])
 
   async function carregar() {
     const desde = diasAtras(dias - 1)
     const [c, p, pe, f, ex] = await Promise.all([
       supabase.from('hort_contagens').select('id, data, produto_id, quantidade, lancado_por, lancado_nome, lancado_em, validado_nome').eq('filial_id', filial.id).gte('data', desde),
-      supabase.from('hort_perdas').select('id, data, produto_id, quantidade, motivo, observacao, custo_unit, lancado_por, lancado_nome, lancado_em, validado_nome').eq('filial_id', filial.id).gte('data', desde),
+      supabase.from('hort_perdas').select('id, data, produto_id, quantidade, motivo, observacao, custo_unit, lancado_por, lancado_nome, lancado_em, validado_nome, foto_path').eq('filial_id', filial.id).gte('data', desde),
       supabase.from('hort_pedidos').select('id, data, produto_id, quantidade, pedido_nome, pedido_em, status, transferir_de, resposta, respondido_nome').eq('filial_id', filial.id).gte('data', desde),
       supabase.from('filiais').select('id, codigo, nome'),
       supabase.from('hort_exclusoes').select('*').eq('filial_id', filial.id).gte('pedido_em', `${desde}T00:00:00`).order('pedido_em', { ascending: false }),
@@ -47,8 +49,8 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
         quem: primeiro(x.lancado_nome), quando: x.lancado_em, detalhe: 'contagem', validado: x.validado_nome ? `validado por ${primeiro(x.validado_nome)}` : null, aguardando: 'aguardando aprovação',
         podeExcluir: gerenciar,
       })),
-      ...((p.data as { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_nome: string | null; lancado_em: string; validado_nome: string | null }[]) ?? []).map((x) => ({
-        tipo: 'perda' as Tipo, id: x.id, data: x.data, produto_id: x.produto_id, quantidade: Number(x.quantidade),
+      ...((p.data as { id: number; data: string; produto_id: number; quantidade: number; motivo: string; observacao: string | null; custo_unit: number | null; lancado_por: string; lancado_nome: string | null; lancado_em: string; validado_nome: string | null; foto_path: string | null }[]) ?? []).map((x) => ({
+        tipo: 'perda' as Tipo, foto: x.foto_path, id: x.id, data: x.data, produto_id: x.produto_id, quantidade: Number(x.quantidade),
         quem: primeiro(x.lancado_nome), quando: x.lancado_em,
         detalhe: [MOTIVO[x.motivo] ?? x.motivo, Number(x.custo_unit) > 0 ? brl(Number(x.quantidade) * Number(x.custo_unit)) : '', x.observacao ?? ''].filter(Boolean).join(' · '),
         validado: x.validado_nome ? `validado por ${primeiro(x.validado_nome)}` : null, aguardando: 'aguardando aprovação',
@@ -62,6 +64,12 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
         podeExcluir: gerenciar,
       })),
     ]
+    // links temporários das fotos das perdas (pasta privada)
+    const caminhos = l.map((x) => x.foto).filter((x): x is string => !!x)
+    if (caminhos.length) {
+      const { data: assinadas } = await supabase.storage.from('hort-perdas').createSignedUrls(caminhos, 3600)
+      setFotos(Object.fromEntries((assinadas ?? []).filter((a) => a.signedUrl).map((a) => [a.path ?? '', a.signedUrl as string])))
+    }
     l.sort((a, b) => (a.data === b.data ? b.quando.localeCompare(a.quando) : b.data.localeCompare(a.data)))
     setLinhas(l)
   }
@@ -177,6 +185,12 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
               return (
                 <li key={`${l.tipo}-${l.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 10, background: 'var(--cartao-2)', flexWrap: 'wrap' }}>
                   {p && <FiguraProduto nome={p.nome} foto={p.foto_url} tamanho={44} />}
+                  {l.foto && fotos[l.foto] && (
+                    <button type="button" aria-label="Ver foto da perda" onClick={() => setAmpliada({ url: fotos[l.foto!], titulo: `${nomeProduto(p)} · ${qtd(l.quantidade, p?.unidade ?? 'kg')} · ${l.detalhe}` })}
+                      style={{ padding: 0, border: '2px solid var(--alerta)', borderRadius: 10, background: 'none', cursor: 'zoom-in', lineHeight: 0 }}>
+                      <img src={fotos[l.foto]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8 }} />
+                    </button>
+                  )}
                   <div style={{ display: 'grid', gap: 2, flex: '1 1 220px', minWidth: 0 }}>
                     <span><span className={`etiqueta ${COR_TIPO[l.tipo]}`} style={{ marginRight: 8 }}>{NOME_TIPO[l.tipo]}</span><strong>{qtd(l.quantidade, p?.unidade ?? 'kg')}</strong> · {nomeProduto(p)}</span>
                     <span className="kpi-nota">{l.detalhe} · lançado por {l.quem} às {hora(l.quando)}</span>
@@ -199,6 +213,15 @@ export function Lancamentos({ filial, produtos, podeLancar, gerenciar, recarrega
           </ul>
         </section>
       ))}
+      {ampliada && (
+        <div role="dialog" aria-modal="true" aria-label="Foto da perda" className="modal-fundo" onClick={() => setAmpliada(null)}>
+          <div className="cartao modal-caixa" onClick={(e) => e.stopPropagation()} style={{ gap: 10, width: 'min(640px, 100%)' }}>
+            <img src={ampliada.url} alt="Foto da perda" style={{ width: '100%', borderRadius: 10 }} />
+            <span className="kpi-nota">{ampliada.titulo}</span>
+            <button type="button" className="botao-sec" onClick={() => setAmpliada(null)}>Fechar</button>
+          </div>
+        </div>
+      )}
       <p className="kpi-nota">Estoque e perdas ficam “aguardando aprovação” até o gestor ou comprador validar. Para apagar, o líder pede a exclusão com o motivo, e o master ou o comprador aprova.</p>
     </>
   )

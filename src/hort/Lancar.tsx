@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { FiguraProduto } from './figuras'
-import { UNIDADE, MOTIVO, qtd, kg, hojeISO, dataBR, nomeProduto, casa, numero } from './comum'
+import { UNIDADE, MOTIVO, qtd, kg, hojeISO, dataBR, nomeProduto, casa, numero, reduzirFoto } from './comum'
 import type { Filial, Produto, Estoque } from './comum'
 
 // Lançar como um pedido: escolhe o produto, põe a quantidade, confere o pedido e confirma.
 export type Modo = 'estoque' | 'perda' | 'pedido'
-interface Item { produto_id: number; quantidade: number; motivo?: string; observacao?: string }
+interface Item { produto_id: number; quantidade: number; motivo?: string; observacao?: string; foto?: Blob; fotoPrevia?: string }
 
 const MODOS: { id: Modo; nome: string; acao: string; dica: string }[] = [
   { id: 'estoque', nome: 'Estoque', acao: 'Salvar estoque', dica: 'Conte o que tem na banca e na câmara.' },
@@ -24,7 +24,8 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
   const [carrinhos, setCarrinhos] = useState<Record<Modo, Item[]>>({ estoque: [], perda: [], pedido: [] })
   const [busca, setBusca] = useState('')
   const [aberto, setAberto] = useState<Produto | null>(null)
-  const [form, setForm] = useState({ quantidade: '', motivo: 'estragado', observacao: '' })
+  const [form, setForm] = useState<{ quantidade: string; motivo: string; observacao: string; foto?: Blob; fotoPrevia?: string }>({ quantidade: '', motivo: 'estragado', observacao: '' })
+  const [preparandoFoto, setPreparandoFoto] = useState(false)
   const [contadoNoDia, setContadoNoDia] = useState<Record<number, number>>({})
   const [pedidosHoje, setPedidosHoje] = useState<{ produto_id: number; quantidade: number; status: string }[]>([])
   const [resumoHoje, setResumoHoje] = useState({ contados: 0, perdas: 0 })
@@ -59,6 +60,8 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
       quantidade: ja ? String(ja.quantidade).replace('.', ',') : '',
       motivo: ja?.motivo ?? 'estragado',
       observacao: ja?.observacao ?? '',
+      foto: ja?.foto,
+      fotoPrevia: ja?.fotoPrevia,
     })
     setAberto(p)
   }
@@ -73,10 +76,22 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
     if (!aberto) return
     const q = numero(form.quantidade)
     if (Number.isNaN(q) || q < 0 || (modo !== 'estoque' && q === 0)) { setMsg({ tipo: 'erro', texto: 'Informe a quantidade.' }); return }
-    const item: Item = { produto_id: aberto.id, quantidade: q, ...(modo === 'perda' ? { motivo: form.motivo, observacao: form.observacao.trim() || undefined } : {}) }
+    const item: Item = { produto_id: aberto.id, quantidade: q, ...(modo === 'perda' ? { motivo: form.motivo, observacao: form.observacao.trim() || undefined, foto: form.foto, fotoPrevia: form.fotoPrevia } : {}) }
     setCarrinhos({ ...carrinhos, [modo]: [...carrinho.filter((i) => i.produto_id !== aberto.id), item] })
     setAberto(null)
     setMsg(null)
+  }
+
+  async function escolherFoto(arquivo: File | undefined) {
+    if (!arquivo) return
+    setPreparandoFoto(true)
+    try {
+      const blob = await reduzirFoto(arquivo)
+      setForm((f) => ({ ...f, foto: blob, fotoPrevia: URL.createObjectURL(blob) }))
+    } catch {
+      setMsg({ tipo: 'erro', texto: 'Não foi possível usar essa foto. Tente outra.' })
+    }
+    setPreparandoFoto(false)
   }
 
   function remover(id: number) {
@@ -95,9 +110,19 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
         { onConflict: 'filial_id,data,produto_id' })
       erro = error
     } else if (modo === 'perda') {
-      const { error } = await supabase.from('hort_perdas').insert(
-        carrinho.map((i) => ({ filial_id: filial.id, data, produto_id: i.produto_id, quantidade: i.quantidade, motivo: i.motivo, observacao: i.observacao ?? null, lancado_por: usuario.id })))
-      erro = error
+      // primeiro as fotos, depois as perdas com o caminho de cada foto
+      const linhas = []
+      for (const i of carrinho) {
+        let foto_path: string | null = null
+        if (i.foto) {
+          const caminho = `perdas/${filial.id}/${data}/${crypto.randomUUID()}.webp`
+          const up = await supabase.storage.from('hort-perdas').upload(caminho, i.foto, { contentType: 'image/webp' })
+          if (up.error) { erro = up.error; break }
+          foto_path = caminho
+        }
+        linhas.push({ filial_id: filial.id, data, produto_id: i.produto_id, quantidade: i.quantidade, motivo: i.motivo, observacao: i.observacao ?? null, foto_path, lancado_por: usuario.id })
+      }
+      if (!erro) erro = (await supabase.from('hort_perdas').insert(linhas)).error
     } else {
       // pedido: junta o que já estava pendente hoje com o carrinho (o carrinho vale por cima)
       const mapa = new Map<number, number>()
@@ -198,7 +223,7 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
                     {p && <FiguraProduto nome={p.nome} foto={p.foto_url} tamanho={40} />}
                     <button type="button" onClick={() => p && abrir(p)} style={{ flex: 1, minWidth: 0, background: 'none', border: 0, padding: 0, textAlign: 'left', color: 'var(--texto)', font: 'inherit', cursor: 'pointer' }}>
                       <strong style={{ fontSize: 14, display: 'block' }}>{nomeProduto(p)}</strong>
-                      <span className="kpi-nota">{qtd(i.quantidade, p?.unidade ?? 'kg')}{i.motivo ? ` · ${MOTIVO[i.motivo]}` : ''}</span>
+                      <span className="kpi-nota">{qtd(i.quantidade, p?.unidade ?? 'kg')}{i.motivo ? ` · ${MOTIVO[i.motivo]}` : ''}{modo === 'perda' ? (i.foto ? ' · 📷 com foto' : ' · sem foto') : ''}</span>
                     </button>
                     <button type="button" aria-label={`Tirar ${nomeProduto(p)} do pedido`} onClick={() => remover(i.produto_id)}
                       style={{ width: 36, height: 36, borderRadius: 18, border: '1px solid var(--borda-2)', background: 'transparent', color: 'var(--texto)', cursor: 'pointer', fontSize: 18 }}>×</button>
@@ -247,12 +272,21 @@ export function Lancar({ filial, produtos, estoque, podeLancar, recarregar, modo
                 </div>
                 <div className="campo"><label htmlFor="l-obs">Observação (opcional)</label>
                   <input id="l-obs" value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  {form.fotoPrevia && <img src={form.fotoPrevia} alt="Foto da perda" style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 12 }} />}
+                  <label className="botao-sec" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', height: 48 }}>
+                    📷 {preparandoFoto ? 'Preparando…' : form.foto ? 'Trocar foto' : 'Tirar foto da perda'}
+                    <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => escolherFoto(e.target.files?.[0])} />
+                  </label>
+                  {form.foto && <button type="button" className="botao-sec" onClick={() => setForm({ ...form, foto: undefined, fotoPrevia: undefined })}>Remover foto</button>}
+                  {!form.foto && <span className="kpi-nota">A foto ajuda o gestor a aprovar.</span>}
+                </div>
               </>
             )}
             {msg?.tipo === 'erro' && <div className="aviso aviso-erro" role="alert">{msg.texto}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button type="button" className="botao-sec" style={{ height: 52 }} onClick={() => setAberto(null)}>Cancelar</button>
-              <button type="button" className="botao" onClick={adicionar}>{naCesta(aberto.id) ? 'Atualizar' : 'Adicionar ao pedido'}</button>
+              <button type="button" className="botao" disabled={preparandoFoto} onClick={adicionar}>{naCesta(aberto.id) ? 'Atualizar' : 'Adicionar ao pedido'}</button>
             </div>
           </div>
         </div>

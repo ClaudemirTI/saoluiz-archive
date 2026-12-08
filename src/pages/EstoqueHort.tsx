@@ -8,7 +8,7 @@ import { PedidosFiliais } from '../hort/Pedidos'
 import { Lancar, type Modo } from '../hort/Lancar'
 import { Lancamentos } from '../hort/Lancamentos'
 
-import { UNIDADE, NOME_UNIDADE, MOTIVO, kg, brl, qtd, dataBR, hojeISO, diasAtras, nomeProduto, casa, numero } from '../hort/comum'
+import { UNIDADE, NOME_UNIDADE, MOTIVO, kg, brl, qtd, dataBR, hojeISO, diasAtras, nomeProduto, casa, numero, reduzirFoto } from '../hort/comum'
 import type { Filial, Saldo, Produto, Estoque, LinhaPainel, Perda } from '../hort/comum'
 
 // ---------- Página ----------
@@ -267,17 +267,6 @@ function Ranking({ titulo, nota, cor, vazio, itens }: { titulo: string; nota: st
       )}
     </div>
   )
-}
-
-// Reduz a foto no próprio aparelho (até 480 px, WebP) antes de enviar
-async function reduzirFoto(arquivo: File): Promise<Blob> {
-  const bmp = await createImageBitmap(arquivo)
-  const escala = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bmp.width * escala)
-  canvas.height = Math.round(bmp.height * escala)
-  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('foto'))), 'image/webp', 0.82))
 }
 
 function FotoProduto({ produto, recarregar }: { produto: Produto; recarregar: () => void }) {
