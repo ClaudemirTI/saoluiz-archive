@@ -50,6 +50,19 @@ export default function Usuarios() {
     carregar()
   }
 
+  // Reenvia o e-mail para a pessoa criar/trocar a própria senha
+  const [aviso, setAviso] = useState('')
+  async function reenviar(u: Usuario) {
+    if (!window.confirm(`Enviar para ${u.email} um link para ${u.nome_completo.split(' ')[0]} criar uma nova senha?`)) return
+    setErro(''); setAviso('')
+    const { data, error } = await supabase.functions.invoke('reenviar-acesso', {
+      body: { usuario_id: u.id, redirect_to: `${window.location.origin}/definir-senha` },
+    })
+    const msg = (data as { erro?: string } | null)?.erro
+    if (error || msg) { setErro(msg ?? 'Não foi possível enviar o link.'); return }
+    setAviso(`Link enviado para ${u.email}. Ela abre o e-mail, cria a senha e entra com o CPF.`)
+  }
+
   async function adicionar(e: FormEvent) {
     e.preventDefault()
     setNErro(''); setNOk('')
@@ -143,6 +156,7 @@ export default function Usuarios() {
         </form>
       )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      {aviso && <div className="aviso aviso-ok" role="status">{aviso}</div>}
       <div className="tabela-box">
         <table>
           <thead>
@@ -165,6 +179,9 @@ export default function Usuarios() {
                         <button className="botao-sec" type="button" onClick={() => abrir(u, 'aprovar')}>Aprovar</button>
                       ) : (
                         <button className="botao-sec" type="button" onClick={() => abrir(u, 'editar')}>Acessos</button>
+                      )}
+                      {u.status === 'ativo' && u.id !== eu?.id && (
+                        <button className="botao-sec" type="button" onClick={() => reenviar(u)}>Enviar link de senha</button>
                       )}
                       {u.status !== 'pendente' && u.id !== eu?.id && (
                         <button className={`botao-sec${u.status === 'ativo' ? ' botao-perigo' : ''}`} type="button" onClick={() => bloquear(u)}>

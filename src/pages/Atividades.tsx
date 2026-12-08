@@ -18,7 +18,7 @@ const NOME_ACAO: Record<string, string> = {
   promovido_master: 'Virou master',
   criou_filial: 'Cadastrou uma filial',
   alterou_filial: 'Alterou uma filial',
-  adicionou_usuario: 'Adicionou um usuário',
+  adicionou_usuario: 'Adicionou um usuário', reenviou_acesso: 'Reenviou link de senha',
   alterou_acessos: 'Alterou acessos de um usuário',
   alterou_link: 'Alterou o link de uma aplicação',
   abriu_chamado: 'Abriu um chamado de TI',
