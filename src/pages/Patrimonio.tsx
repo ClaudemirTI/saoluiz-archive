@@ -133,7 +133,6 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
     (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
     && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
     && (situacao === 'todos' || (situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
-  const conta = (id: number) => equips.filter((e) => e.filial_id === id && !['baixado', 'reserva'].includes(e.situacao)).length
   const grupos = filiais.map((f) => ({ f, itens: lista.filter((e) => e.filial_id === f.id) })).filter((g) => g.itens.length > 0)
 
   return (
@@ -152,10 +151,25 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
             {Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
           </select></div>
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filial">
-        <button type="button" className={`nivel-btn${filial === '' ? ' ativo' : ''}`} onClick={() => setFilial('')}>Todas as filiais</button>
-        {filiais.map((f) => <button key={f.id} type="button" className={`nivel-btn${filial === String(f.id) ? ' ativo' : ''}`} onClick={() => setFilial(String(f.id))}>{f.codigo} · {f.nome} <span className="kpi-nota">({conta(f.id)})</span></button>)}
-      </div>
+      <section className="grade" aria-label="Filiais" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
+        {[{ id: 0, codigo: '', nome: 'Todas as filiais' } as Filial, ...filiais].map((f) => {
+          const doAcervo = equips.filter((e) => (f.id === 0 || e.filial_id === f.id) && e.situacao !== 'baixado')
+          const acervo = doAcervo.filter((e) => e.situacao !== 'reserva')
+          const valor = doAcervo.reduce((t, e) => t + Number(e.compra_valor ?? 0), 0)
+          const mob = doAcervo.filter((e) => e.situacao === 'mobilizado').length
+          const cons = doAcervo.filter((e) => e.situacao === 'manutencao').length
+          const ativo = filial === (f.id === 0 ? '' : String(f.id))
+          return (
+            <button key={f.id} type="button" onClick={() => setFilial(f.id === 0 ? '' : String(f.id))} aria-pressed={ativo}
+              className="cartao cartao-link" style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', gap: 6, borderColor: ativo ? 'var(--acento)' : undefined, boxShadow: ativo ? '0 0 0 2px var(--acento)' : undefined }}>
+              <span className="kpi-rotulo">{f.codigo ? `${f.codigo} · ` : ''}{f.nome}</span>
+              <span className="kpi-valor">{acervo.length} <span className="kpi-nota">equip.</span></span>
+              <span className="kpi-nota">Imobilizado: <strong>{valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></span>
+              <span className="kpi-nota">{mob > 0 ? `🔁 ${mob} reserva(s) mobilizada(s)` : 'Sem reserva mobilizada'}{cons > 0 ? ` · 🔧 ${cons} em conserto` : ''}</span>
+            </button>
+          )
+        })}
+      </section>
       {novo && <FormEquip filiais={filiais} setores={setores} fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
       <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
