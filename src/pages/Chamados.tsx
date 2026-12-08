@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
+import { AtendimentoChamado } from '../ti/Tecnicos'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import PainelTI from './PainelTI'
@@ -19,6 +20,9 @@ interface Chamado {
   atualizado_em: string
   equipamento_id: number | null
   setor_id: number | null
+  tecnico_id: number | null
+  aprovacao: string | null
+  aprovacao_motivo: string | null
 }
 interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; filial_id?: number; setor_id?: number | null }
 interface Setor { id: number; nome: string; ativo: boolean }
@@ -73,7 +77,7 @@ export default function Chamados() {
   async function carregar() {
     const { data } = await supabase
       .from('chamados')
-      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id')
+      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id, tecnico_id, aprovacao, aprovacao_motivo')
       .order('atualizado_em', { ascending: false })
       .limit(300)
     const l = (data as Chamado[]) ?? []
@@ -144,7 +148,7 @@ export default function Chamados() {
                 </td>
                 <td>{CATEGORIAS[c.categoria]}</td>
                 <td><span className={`etiqueta prio-${c.prioridade}`}>{PRIORIDADES[c.prioridade]}</span></td>
-                <td><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span></td>
+                <td><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span>{c.aprovacao === 'pendente' && <><br /><span className="kpi-nota">⏳ aguardando aprovação</span></>}</td>
                 {equipe && <td>{nome(c.solicitante_id)}</td>}
                 <td>{nome(c.responsavel_id)}</td>
                 <td>{quando(c.atualizado_em)}</td>
@@ -379,6 +383,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
         </div>
       )}
       {!equipe && <span><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span></span>}
+      <AtendimentoChamado chamado={c} equipe={equipe} onMudou={onMudou} />
 
       <div className="conversa">
         {msgs.length === 0 && <p className="acessos-nota">Nenhuma mensagem ainda.</p>}

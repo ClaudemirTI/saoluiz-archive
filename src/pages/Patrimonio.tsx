@@ -6,6 +6,7 @@ import { supabase, NOME_NIVEL, NOME_PAPEL, type Papel } from '../supabase'
 import { useAuth } from '../auth'
 import { hojeISO } from '../hort/comum'
 import { CoberturaFicha } from '../ti/Mobilizacao'
+import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 
 // Patrimônio de TI · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -15,6 +16,7 @@ interface Equip {
   filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
+  terceiro_id: number | null; terceiro_desde: string | null
 }
 interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
 interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
@@ -44,7 +46,7 @@ export default function Patrimonio() {
   const { nivel, minhasFiliais, simulando } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const gerenciar = nivel('patrimonio') === 'gerenciar'
-  const [aba, setAba] = useState<'lista' | 'importar' | 'etiquetas' | 'setores'>('lista')
+  const [aba, setAba] = useState<'lista' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>('lista')
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [setores, setSetores] = useState<Setor[]>([])
   const [equips, setEquips] = useState<Equip[]>([])
@@ -89,7 +91,7 @@ export default function Patrimonio() {
   }
 
   const ABAS = gerenciar
-    ? [['lista', 'Equipamentos'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas']] as const
+    ? [['lista', 'Equipamentos'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
     : [['lista', 'Equipamentos']] as const
 
   return (
@@ -109,6 +111,7 @@ export default function Patrimonio() {
       {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}
       {aba === 'etiquetas' && gerenciar && <Etiquetas equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} />}
       {aba === 'setores' && gerenciar && <Setores setores={setores} recarregar={carregar} />}
+      {aba === 'tecnicos' && gerenciar && <Tecnicos />}
     </>
   )
 }
@@ -296,6 +299,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
       {modo === 'mover' && <Mover e={e} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} />}
       {modo === 'despesa' && <NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} />}
 
+      {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
@@ -381,12 +385,15 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
   const [setor, setSetor] = useState(e.setor_id ? String(e.setor_id) : '')
   const [situacao, setSituacao] = useState(e.situacao)
   const [motivo, setMotivo] = useState('')
+  const [terceiro, setTerceiro] = useState(e.terceiro_id ? String(e.terceiro_id) : '')
+  const { tecnicos } = useTecnicos()
   const [erro, setErro] = useState('')
   async function salvar(ev: FormEvent) {
     ev.preventDefault()
     if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (motivo.trim().length < 3) { setErro('Escreva o motivo (fica no histórico).'); return }
-    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: situacao, p_motivo: motivo })
+    const p_terceiro = situacao === 'manutencao' && terceiro && Number(terceiro) !== e.terceiro_id ? Number(terceiro) : null
+    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: situacao, p_motivo: motivo, p_terceiro })
     if (error) { setErro('Não foi possível salvar.'); return }
     feito()
   }
@@ -398,6 +405,14 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
         <div className="campo"><label htmlFor="mv-s">Setor</label><select id="mv-s" value={setor} onChange={(x) => setSetor(x.target.value)}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
         <div className="campo"><label htmlFor="mv-sit">Situação</label><select id="mv-sit" value={situacao} onChange={(x) => setSituacao(x.target.value)}>{Object.entries(SITUACAO).filter(([k]) => k !== 'mobilizado' || situacao === 'mobilizado').map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
       </div>
+      {situacao === 'manutencao' && (
+        <div className="campo"><label htmlFor="mv-t">Enviado para (terceiro)</label>
+          <select id="mv-t" value={terceiro} onChange={(x) => setTerceiro(x.target.value)}>
+            <option value="">Conserto interno (não saiu)</option>
+            {tecnicos.filter((t) => t.tipo === 'terceiro' && (t.ativo || String(t.id) === terceiro)).map((t) => <option key={t.id} value={t.id}>{nomeTecnico(t)}{t.especialidade ? ` (${t.especialidade})` : ''}</option>)}
+          </select>
+        </div>
+      )}
       <div className="campo"><label htmlFor="mv-m">Motivo</label><input id="mv-m" placeholder="Ex.: levado para conserto; trocado de caixa; quebrado sem conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
@@ -745,5 +760,26 @@ function Setores({ setores, recarregar }: { setores: Setor[]; recarregar: () => 
         </section>
       )}
     </>
+  )
+}
+
+function NoTerceiro({ e, gerenciar, simulando, feito }: { e: Equip; gerenciar: boolean; simulando: boolean; feito: () => void }) {
+  const { tecnicos } = useTecnicos()
+  const t = tecnicos.find((x) => x.id === e.terceiro_id)
+  const dias = e.terceiro_desde ? Math.max(0, Math.floor((Date.now() - new Date(e.terceiro_desde).getTime()) / 86400000)) : 0
+  async function retornou() {
+    if (simulando) { window.alert('Modo "Ver como": nada é gravado.'); return }
+    if (!window.confirm('O equipamento voltou do terceiro? Ele volta para "Em uso".')) return
+    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: e.filial_id, p_setor: e.setor_id, p_situacao: 'em_uso', p_motivo: `Retornou de ${nomeTecnico(t)}` })
+    if (error) { window.alert('Não foi possível salvar.'); return }
+    feito()
+  }
+  return (
+    <div className="linha-tom tom-espera" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 22 }}>🔧</span>
+      <span style={{ flex: 1, minWidth: 180 }}><strong>Em {nomeTecnico(t)}</strong>{e.terceiro_desde ? ` desde ${new Date(e.terceiro_desde).toLocaleDateString('pt-BR')}` : ''} · há {dias} dia(s)
+        {t?.telefone && <><br /><span className="kpi-nota">Contato: {t.telefone}</span></>}</span>
+      {gerenciar && <button type="button" className="botao-sec" onClick={retornou}>↩️ Retornou</button>}
+    </div>
   )
 }
