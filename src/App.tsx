@@ -9,6 +9,7 @@ import Configuracoes from './pages/Configuracoes'
 import Usuarios from './pages/Usuarios'
 import Atividades from './pages/Atividades'
 import Filiais from './pages/Filiais'
+import Backup from './pages/Backup'
 import Temas from './pages/Temas'
 import DefinirSenha from './pages/DefinirSenha'
 import Area from './pages/Area'
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="usuarios" element={<Protegida soMaster><Usuarios /></Protegida>} />
           <Route path="atividades" element={<Protegida soMaster><Atividades /></Protegida>} />
           <Route path="filiais" element={<Protegida soMaster><Filiais /></Protegida>} />
+          <Route path="backup" element={<Protegida soMaster><Backup /></Protegida>} />
           <Route path="temas" element={<Temas />} />
         </Route>
         <Route path="usuarios" element={<Navigate to="/config/usuarios" replace />} />

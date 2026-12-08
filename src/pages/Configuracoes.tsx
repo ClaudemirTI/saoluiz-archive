@@ -31,6 +31,7 @@ export default function Configuracoes() {
             </NavLink>
             <NavLink to="atividades" className={classe}>Atividades</NavLink>
             <NavLink to="filiais" className={classe}>Filiais</NavLink>
+            <NavLink to="backup" className={classe}>Backup</NavLink>
           </>
         )}
         <NavLink to="temas" className={classe}>Temas</NavLink>
