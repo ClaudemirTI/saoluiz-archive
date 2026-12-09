@@ -15,6 +15,10 @@ export function aplicarTema(tema: Tema) {
   document.documentElement.dataset.tema = tema
   const fundo = TEMAS.find((t) => t.id === tema)?.cores[0] ?? '#000000'
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fundo)
+  // ícone da aba do navegador na cor do tema (Claro e Vermelho São Luiz usam a logo original)
+  const icone = ['escuro', 'prata', 'azul-dourado', 'executivo'].includes(tema) ? `/logo-saoluiz-${tema}.png` : '/logo-saoluiz.png'
+  document.querySelector('link[rel="icon"]')?.setAttribute('href', icone)
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', icone)
   try {
     localStorage.setItem(CHAVE, tema)
   } catch {
