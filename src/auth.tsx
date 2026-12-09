@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCarregando(true)
     supabase
       .from('usuarios')
-      .select('id, nome_completo, cpf, data_nascimento, email, papel, status, tema, criado_em')
+      .select('id, nome_completo, cpf, data_nascimento, email, papel, status, tema, tela_inicial, criado_em')
       .eq('id', sessao.user.id)
       .maybeSingle()
       .then(async ({ data }) => {
@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function verComo(id: string | null) {
     if (!id || usuario?.papel !== 'master') { setSim(null); return }
     const [u, p, f] = await Promise.all([
-      supabase.from('usuarios').select('id, nome_completo, cpf, data_nascimento, email, papel, status, tema, criado_em').eq('id', id).maybeSingle(),
+      supabase.from('usuarios').select('id, nome_completo, cpf, data_nascimento, email, papel, status, tema, tela_inicial, criado_em').eq('id', id).maybeSingle(),
       supabase.from('permissoes').select('aplicacao_id, nivel').eq('usuario_id', id),
       supabase.from('usuario_filiais').select('filial_id').eq('usuario_id', id),
     ])

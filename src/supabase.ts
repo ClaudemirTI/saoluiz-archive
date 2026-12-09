@@ -24,6 +24,7 @@ export interface Usuario {
   papel: Papel | null
   status: Status
   tema: Tema
+  tela_inicial?: string | null
   criado_em: string
 }
 

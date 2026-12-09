@@ -3,6 +3,7 @@ import { supabase, NOME_PAPEL, type Papel, type Usuario } from '../supabase'
 import { cpfOculto, cpfValido, mascaraCpf, soDigitos } from '../cpf'
 import { useAuth } from '../auth'
 import AcessosEditor, { type Filial } from '../components/AcessosEditor'
+import { AREAS } from '../areas'
 
 const PAPEIS = Object.keys(NOME_PAPEL) as Papel[]
 
@@ -26,7 +27,7 @@ export default function Usuarios() {
 
   async function carregar() {
     const [u, f] = await Promise.all([
-      supabase.from('usuarios').select('id, nome_completo, cpf, data_nascimento, email, papel, status, criado_em').order('criado_em', { ascending: false }),
+      supabase.from('usuarios').select('id, nome_completo, cpf, data_nascimento, email, papel, status, tela_inicial, criado_em').order('criado_em', { ascending: false }),
       supabase.from('filiais').select('id, codigo, nome, cidade').eq('ativa', true).order('codigo'),
     ])
     setLista((u.data as Usuario[]) ?? [])
@@ -39,6 +40,12 @@ export default function Usuarios() {
   function abrir(u: Usuario, modo: 'aprovar' | 'editar') {
     setAberto(aberto?.id === u.id ? null : { id: u.id, modo })
     setErro('')
+  }
+
+  async function definirInicial(u: Usuario, tela: string) {
+    const { error } = await supabase.from('usuarios').update({ tela_inicial: tela || null }).eq('id', u.id)
+    if (error) { window.alert('Não foi possível salvar a tela inicial.'); return }
+    setLista((l) => l.map((x) => (x.id === u.id ? { ...x, tela_inicial: tela || null } : x)))
   }
 
   async function bloquear(u: Usuario) {
@@ -160,11 +167,11 @@ export default function Usuarios() {
       <div className="tabela-box">
         <table>
           <thead>
-            <tr><th>Nome</th><th>CPF</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th></th></tr>
+            <tr><th>Nome</th><th>CPF</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th>Tela inicial</th><th></th></tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={6} className="vazio">Carregando…</td></tr>}
-            {!carregando && lista.length === 0 && <tr><td colSpan={6} className="vazio">Nenhum usuário ainda.</td></tr>}
+            {carregando && <tr><td colSpan={7} className="vazio">Carregando…</td></tr>}
+            {!carregando && lista.length === 0 && <tr><td colSpan={7} className="vazio">Nenhum usuário ainda.</td></tr>}
             {lista.map((u) => (
               <Fragment key={u.id}>
                 <tr>
@@ -173,6 +180,12 @@ export default function Usuarios() {
                   <td>{u.email}</td>
                   <td>{u.papel ? NOME_PAPEL[u.papel] : '—'}</td>
                   <td><span className={`etiqueta ${u.status}`}>{u.status}</span></td>
+                  <td>
+                    <select aria-label={`Tela inicial de ${u.nome_completo}`} value={u.tela_inicial ?? ''} onChange={(e) => definirInicial(u, e.target.value)} style={{ minWidth: 150 }}>
+                      <option value="">Início</option>
+                      {AREAS.filter((a) => a.pronta).map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+                    </select>
+                  </td>
                   <td>
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       {u.status === 'pendente' ? (
@@ -193,7 +206,7 @@ export default function Usuarios() {
                 </tr>
                 {aberto?.id === u.id && (
                   <tr>
-                    <td colSpan={6} style={{ padding: 0, whiteSpace: 'normal' }}>
+                    <td colSpan={7} style={{ padding: 0, whiteSpace: 'normal' }}>
                       <div className="painel-aprovar">
                         <AcessosEditor
                           usuario={u}

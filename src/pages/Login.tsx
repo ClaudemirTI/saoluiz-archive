@@ -12,7 +12,8 @@ export default function Login() {
   const local = useLocation()
   const pedido = (local.state as { destino?: string } | null)?.destino
   // só caminhos internos do portal
-  const destino = pedido && /^\/(?![\/\\])[^\s]*$/.test(pedido) && !pedido.startsWith('/login') ? pedido : '/'
+  const inicial = usuario?.tela_inicial ? `/area/${usuario.tela_inicial}` : '/'
+  const destino = pedido && pedido !== '/' && /^\/(?![\/\\])[^\s]*$/.test(pedido) && !pedido.startsWith('/login') ? pedido : inicial
   const [cpf, setCpf] = useState('')
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
