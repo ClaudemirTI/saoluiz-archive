@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from './auth'
+import FichaPublica from './pages/FichaPublica'
 import Login from './pages/Login'
 import Cadastro from './pages/Cadastro'
 import Layout from './components/Layout'
@@ -35,6 +36,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/cadastro" element={<Cadastro />} />
       <Route path="/definir-senha" element={<DefinirSenha />} />
+      <Route path="/e/:codigo" element={<FichaPublica />} />
       <Route element={<Protegida><Layout /></Protegida>}>
         <Route index element={<Inicio />} />
         <Route path="area/:id" element={<Area />} />

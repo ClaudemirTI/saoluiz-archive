@@ -19,7 +19,7 @@ interface Equip {
   filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
-  terceiro_id: number | null; terceiro_desde: string | null
+  terceiro_id: number | null; terceiro_desde: string | null; codigo_publico: string
 }
 interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
 interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
@@ -41,7 +41,8 @@ const STATUS_CH: Record<string, string> = { aberto: 'Aberto', em_andamento: 'Em 
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dataBR = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—')
 const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-const urlEquip = (plaqueta: string) => `${window.location.origin}/area/patrimonio?eq=${encodeURIComponent(plaqueta)}`
+// QR da etiqueta: ficha pública pelo código aleatório do equipamento (abre sem login)
+const urlEquip = (codigo: string) => `${window.location.origin}/e/${codigo}`
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 const numeroBR = (s: string) => { const v = Number(String(s).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN }
 
@@ -338,7 +339,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
     ])
     setMovs((m.data as Mov[]) ?? []); setDespesas((d.data as Despesa[]) ?? []); setChamados((c.data as ChamadoEq[]) ?? [])
   }
-  useEffect(() => { carregar(); QRCode.toDataURL(urlEquip(e.plaqueta), { margin: 1, width: 220 }).then(setQr) }, [e.id])
+  useEffect(() => { carregar(); QRCode.toDataURL(urlEquip(e.codigo_publico), { margin: 1, width: 220 }).then(setQr) }, [e.id])
 
   const total = despesas.reduce((s, d) => s + Number(d.valor), 0)
   const pct = e.compra_valor ? (total / Number(e.compra_valor)) * 100 : null
@@ -683,7 +684,7 @@ function Etiquetas({ equips, filiais, setores, nomeFilial, nomeSetor }: { equips
   const escolhidos = equips.filter((e) => marcados.has(e.id))
 
   useEffect(() => {
-    Promise.all(escolhidos.filter((e) => !qrs[e.id]).map(async (e) => [e.id, await QRCode.toDataURL(urlEquip(e.plaqueta), { margin: 0, width: 300 })] as const))
+    Promise.all(escolhidos.filter((e) => !qrs[e.id]).map(async (e) => [e.id, await QRCode.toDataURL(urlEquip(e.codigo_publico), { margin: 0, width: 300 })] as const))
       .then((novos) => { if (novos.length) setQrs((q) => ({ ...q, ...Object.fromEntries(novos) })) })
   }, [marcados])
 
