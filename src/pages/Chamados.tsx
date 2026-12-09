@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
+import { GaleriaFotos } from '../ti/Fotos'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import PainelTI from './PainelTI'
@@ -356,6 +357,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
       {equipamento && <Link to={`/area/patrimonio?eq=${encodeURIComponent(equipamento.plaqueta)}`} className="linha-tom" style={{ color: 'var(--texto)' }}><span style={{ fontSize: 22 }}>🏷️</span><span><strong>{nomeEquip(equipamento)}</strong><br /><span className="kpi-nota">Ver ficha, histórico e despesas</span></span></Link>}
       {c.filial_id && <ReservaNoChamado chamado={c.id} tipoEquip={equipamento?.tipo} encerrado={['resolvido', 'cancelado'].includes(c.status)} onMudou={onMudou} />}
       <p style={{ whiteSpace: 'pre-wrap', color: 'var(--texto-2)' }}>{c.descricao}</p>
+      <GaleriaFotos chamado={c.id} podeEnviar={c.status !== 'cancelado'} />
 
       {equipe && (
         <div className="form-linha">

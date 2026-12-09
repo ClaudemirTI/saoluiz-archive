@@ -28,9 +28,9 @@ export const numero = (s: string) => { const v = Number(s.replace(/\./g, '').rep
 
 
 // Reduz a foto no próprio aparelho (até 480 px, WebP) antes de enviar
-export async function reduzirFoto(arquivo: File): Promise<Blob> {
+export async function reduzirFoto(arquivo: File, maximo = 480): Promise<Blob> {
   const bmp = await createImageBitmap(arquivo)
-  const escala = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
+  const escala = Math.min(1, maximo / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * escala)
   canvas.height = Math.round(bmp.height * escala)

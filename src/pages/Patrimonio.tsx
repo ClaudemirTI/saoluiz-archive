@@ -9,6 +9,7 @@ import { lerNFe, type NotaLida } from '../hort/nfe'
 import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 import { ProdutosTI } from '../ti/EstoqueProdutos'
+import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -131,6 +132,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [situacao, setSituacao] = useState('acervo')
   const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
+  useEffect(() => { if (novo) setTimeout(() => document.getElementById('acao-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }, [novo])
   const lista = equips.filter((e) =>
     (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
     && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
@@ -139,20 +141,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 
   return (
     <>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
-          <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
-        <div className="campo curto"><label htmlFor="p-set">Setor</label>
-          <select id="p-set" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Todos</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
-        <div className="campo curto"><label htmlFor="p-tipo">Tipo</label>
-          <select id="p-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
-        <div className="campo curto"><label htmlFor="p-sit">Situação</label>
-          <select id="p-sit" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
-            <option value="acervo">Acervo (sem reservas e baixados)</option><option value="ativos">Ativos (com reservas)</option><option value="todos">Todos</option>
-            {Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
-          </select></div>
-      </div>
-      <section className="grade" aria-label="Filiais" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
+      <section className="grade" aria-label="Filiais" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 10 }}>
         {[{ id: 0, codigo: '', nome: 'Todas as filiais' } as Filial, ...filiais].map((f) => {
           const doAcervo = equips.filter((e) => (f.id === 0 || e.filial_id === f.id) && e.situacao !== 'baixado')
           const acervo = doAcervo.filter((e) => e.situacao !== 'reserva')
@@ -165,12 +154,26 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
               className="cartao cartao-link" style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', gap: 6, borderColor: ativo ? 'var(--acento)' : undefined, boxShadow: ativo ? '0 0 0 2px var(--acento)' : undefined }}>
               <span className="kpi-rotulo">{f.codigo ? `${f.codigo} · ` : ''}{f.nome}</span>
               <span className="kpi-valor">{acervo.length} <span className="kpi-nota">equip.</span></span>
-              <span className="kpi-nota">Imobilizado: <strong>{valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></span>
-              <span className="kpi-nota">{mob > 0 ? `🔁 ${mob} reserva(s) mobilizada(s)` : 'Sem reserva mobilizada'}{cons > 0 ? ` · 🔧 ${cons} em conserto` : ''}</span>
+              <span className="kpi-nota">Imobilizado<br /><strong>{valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></span>
+              {(mob > 0 || cons > 0) && <span className="kpi-nota">{mob > 0 ? `🔁 ${mob} mobilizada(s)` : ''}{mob > 0 && cons > 0 ? ' · ' : ''}{cons > 0 ? `🔧 ${cons} em conserto` : ''}</span>}
             </button>
           )
         })}
       </section>
+      <div className="form-linha">
+        <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
+          <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
+        <div className="campo curto" style={{ flex: '1 1 140px' }}><label htmlFor="p-set">Setor</label>
+          <select id="p-set" value={setor} onChange={(e) => setSetor(e.target.value)}><option value="">Todos</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="p-tipo">Tipo</label>
+          <select id="p-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></div>
+        <div className="campo curto"><label htmlFor="p-sit">Situação</label>
+          <select id="p-sit" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
+            <option value="acervo">Acervo (sem reservas e baixados)</option><option value="ativos">Ativos (com reservas)</option><option value="todos">Todos</option>
+            {Object.entries(SITUACAO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
+          </select></div>
+      </div>
+      <div id="acao-lista" />
       {gerenciar && !novo && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="botao" onClick={() => setNovo('escolher')}>+ Adicionar equipamento{filial ? ` na ${nomeFilial[Number(filial)]}` : ''}</button>
@@ -231,6 +234,7 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
   const [f, setF] = useState(ini)
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [foto, setFoto] = useState<File | null>(null)
   const campo = (k: keyof FormDados, rotulo: string, props: Record<string, unknown> = {}, curto = false) => (
     <div className={`campo${curto ? ' curto' : ''}`}><label htmlFor={`fe-${k}`}>{rotulo}</label>
       <input id={`fe-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} /></div>
@@ -252,7 +256,15 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
       ...(!atual && reserva ? { situacao: 'reserva' } : {}),
     }
     setSalvando(true)
-    const { error } = atual ? await supabase.from('ti_equipamentos').update(dados).eq('id', atual.id) : await supabase.from('ti_equipamentos').insert(dados)
+    const r = atual ? await supabase.from('ti_equipamentos').update(dados).eq('id', atual.id).select('id').single() : await supabase.from('ti_equipamentos').insert(dados).select('id').single()
+    const error = r.error
+    if (!error && foto) {
+      try {
+        const id = (r.data as { id: number }).id
+        const path = await enviarFotoTI(foto, `equipamentos/${id}`)
+        await supabase.from('ti_fotos').insert({ path, equipamento_id: id })
+      } catch { /* o equipamento foi salvo; a foto pode ser enviada depois pela ficha */ }
+    }
     setSalvando(false)
     if (error) { setErro(error.code === '23505' ? 'Já existe um equipamento com essa plaqueta.' : 'Não foi possível salvar.'); return }
     await supabase.rpc('registrar_atividade', { p_aplicacao: 'patrimonio', p_acao: atual ? 'editou_equipamento' : 'cadastrou_equipamento', p_detalhes: { plaqueta } })
@@ -289,6 +301,12 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
         {campo('garantia_ate', 'Garantia até', { type: 'date' }, true)}
       </div>
       <div className="form-linha">{campo('descricao', 'Descrição (ex.: processador, memória, IP)')}{campo('observacao', 'Observação')}</div>
+      {!atual && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <BotaoFoto texto={foto ? '📷 Trocar foto' : '📷 Tirar foto do equipamento'} onFoto={setFoto} />
+          {foto && <><img src={URL.createObjectURL(foto)} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /><button type="button" className="botao-sec" onClick={() => setFoto(null)}>Remover</button></>}
+        </div>
+      )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
@@ -345,6 +363,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
       {modo === 'despesa' && <NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} />}
 
       {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
+      <div className="cartao"><GaleriaFotos equipamento={e.id} podeEnviar={gerenciar} /></div>
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>

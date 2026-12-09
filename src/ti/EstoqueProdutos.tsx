@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { lerNFe, type NotaLida } from '../hort/nfe'
+import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
-export interface ProdutoTI { id: number; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
+export interface ProdutoTI { id: number; foto_path: string | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
 interface Mov { id: number; produto_id: number; tipo: string; quantidade: number; valor_unit: number | null; nota: string | null; fornecedor: string | null; chamado_id: number | null; observacao: string | null; lancado_em: string }
 
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -31,6 +32,9 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const [hist, setHist] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
   const lista = produtos.filter((p) => !busca || p.nome.toLowerCase().includes(busca.toLowerCase()))
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const [grande, setGrande] = useState('')
+  useEffect(() => { linksFotos(produtos.map((p) => p.foto_path).filter(Boolean) as string[]).then(setUrls) }, [produtos])
   const abaixo = produtos.filter((p) => p.ativo && baixo(p))
 
   return (
@@ -45,6 +49,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
       {modo === 'xml' && <XmlProdutos produtos={produtos} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
       {mov && <Movimento p={mov} fechar={() => setMov(null)} feito={() => { setMov(null); recarregar() }} />}
 
+      {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
       {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map((p) => p.nome).join(', ')}</div>}
       <div className="campo" style={{ maxWidth: 360 }}><label htmlFor="pt-busca">Buscar produto</label><input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse" /></div>
       {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : (
@@ -52,7 +57,9 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
           {lista.map((p) => (
             <li key={p.id} className={`linha-tom ${!p.ativo ? '' : baixo(p) ? 'tom-recusa' : 'tom-ok'}`} style={{ display: 'grid', gap: 6, opacity: p.ativo ? 1 : 0.6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{p.categoria ?? 'sem categoria'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  {p.foto_path && urls[p.foto_path] ? <button type="button" onClick={() => setGrande(urls[p.foto_path!])} style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><img src={urls[p.foto_path]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, display: 'block' }} /></button> : <span style={{ fontSize: 30 }} aria-hidden="true">🧰</span>}
+                  <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{p.categoria ?? 'sem categoria'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
                 <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -73,12 +80,20 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
   const { simulando } = useAuth()
   const [f, setF] = useState({ nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', ativo: atual?.ativo ?? true })
   const [erro, setErro] = useState('')
+  const [foto, setFoto] = useState<File | null>(null)
+  const [salvando, setSalvando] = useState(false)
   async function salvar(e: FormEvent) {
     e.preventDefault()
     if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (f.nome.trim().length < 2) { setErro('Preencha o nome.'); return }
-    const dados = { nome: f.nome.trim(), categoria: f.categoria || null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
+    setSalvando(true)
+    let foto_path = atual?.foto_path ?? null
+    if (foto) {
+      try { foto_path = await enviarFotoTI(foto, 'produtos') } catch { setSalvando(false); setErro('Não foi possível enviar a foto.'); return }
+    }
+    const dados = { foto_path, nome: f.nome.trim(), categoria: f.categoria || null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
     const r = atual ? await supabase.from('ti_produtos').update(dados).eq('id', atual.id).select('id').single() : await supabase.from('ti_produtos').insert(dados).select('id').single()
+    setSalvando(false)
     if (r.error) { setErro(r.error.code === '23505' ? 'Já existe produto com esse código de barras.' : 'Não foi possível salvar.'); return }
     feito((r.data as { id: number }).id)
   }
@@ -94,9 +109,14 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
         <div className="campo curto"><label htmlFor="fp-min">Estoque mínimo</label><input id="fp-min" inputMode="decimal" value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value })} /></div>
         <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label><input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} /></div>
       </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <BotaoFoto texto={foto || atual?.foto_path ? '📷 Trocar foto' : '📷 Tirar foto do produto'} onFoto={setFoto} />
+        {foto && <img src={URL.createObjectURL(foto)} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />}
+        {!foto && atual?.foto_path && <span className="kpi-nota">Já tem foto</span>}
+      </div>
       {atual && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
-      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
     </form>
   )
 }

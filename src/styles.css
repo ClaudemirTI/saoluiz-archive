@@ -488,3 +488,11 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .cal-ev { font-size: 0; padding: 0; height: 6px; border-radius: 3px; border-left: 0; background: var(--c); }
   .cal-ev.feito { opacity: 0.35; }
 }
+
+/* Celular: campos ocupam a largura toda (curtos em duas colunas) */
+@media (max-width: 640px) {
+  .form-linha .campo { flex: 1 1 100%; min-width: 0; }
+  .form-linha .campo.curto { flex: 1 1 calc(50% - 6px); }
+  .campo input, .campo select, .campo textarea { width: 100%; box-sizing: border-box; max-width: 100%; }
+  .form { gap: 12px; }
+}
