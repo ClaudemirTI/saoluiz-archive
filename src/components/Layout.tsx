@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Marca from './Marca'
 import Sino from './Sino'
 import { useAuth } from '../auth'
@@ -14,6 +14,9 @@ const Icone = ({ d }: { d: string }) => (
 
 export default function Layout() {
   const { usuario, sair, nivel, real, simulando, verComo } = useAuth()
+  const navigate = useNavigate()
+  // ao sair de propósito, o próximo login começa no Início (não volta para a última tela, ex.: HORT)
+  const sairDoPortal = async () => { navigate('/', { replace: true }); await sair() }
   const souMaster = real?.papel === 'master'
   const [pessoas, setPessoas] = useState<{ id: string; nome_completo: string; papel: Papel | null }[]>([])
   const [escolhendo, setEscolhendo] = useState(false)
@@ -93,7 +96,7 @@ export default function Layout() {
             )}
           </div>
         )}
-        <button className="sair" type="button" onClick={sair}>Sair</button>
+        <button className="sair" type="button" onClick={sairDoPortal}>Sair</button>
         </div>
       </aside>
       <main className="conteudo">
