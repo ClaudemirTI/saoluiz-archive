@@ -5,12 +5,44 @@ import { lerNFe, type NotaLida } from '../hort/nfe'
 import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
-export interface ProdutoTI { id: number; foto_path: string | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
+export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
 interface Mov { id: number; produto_id: number; tipo: string; quantidade: number; valor_unit: number | null; nota: string | null; fornecedor: string | null; chamado_id: number | null; observacao: string | null; lancado_em: string }
 
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const qtd = (n: number, u: string) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${u}`
-const CATEGORIAS = ['Toner / cartucho', 'Periférico', 'Cabo / conector', 'Peça / componente', 'Rede', 'Bobina / etiqueta', 'Outro']
+interface Classe { id: number; tipo: 'categoria' | 'grupo' | 'subgrupo'; nome: string; pai_id: number | null }
+export function useClasses() {
+  const [lista, setLista] = useState<Classe[]>([])
+  async function carregar() { const { data } = await supabase.from('ti_classes').select('*').order('nome'); setLista((data as Classe[]) ?? []) }
+  useEffect(() => { carregar() }, [])
+  return { classes: lista, recarregarClasses: carregar }
+}
+
+// Lista com "+ adicionar novo" (categoria, grupo ou subgrupo do grupo escolhido)
+function SelectClasse({ id, rotulo, tipo, pai, valor, opcoes, onMuda, onNova, desabilitado }: {
+  id: string; rotulo: string; tipo: Classe['tipo']; pai?: number | null; valor: string; opcoes: Classe[]; onMuda: (v: string) => void; onNova: () => void; desabilitado?: boolean
+}) {
+  const { simulando } = useAuth()
+  async function nova() {
+    const nome = window.prompt(`Nome do novo ${rotulo.toLowerCase()}:`)?.trim()
+    if (!nome) return
+    if (simulando) { window.alert('Modo "Ver como": nada é gravado.'); return }
+    const { data, error } = await supabase.from('ti_classes').insert({ tipo, nome, pai_id: tipo === 'subgrupo' ? pai : null }).select('id').single()
+    if (error) { window.alert(error.code === '23505' ? 'Já existe com esse nome.' : 'Não foi possível criar.'); return }
+    onNova(); onMuda(String((data as { id: number }).id))
+  }
+  return (
+    <div className="campo"><label htmlFor={id}>{rotulo}</label>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <select id={id} value={valor} disabled={desabilitado} onChange={(e) => onMuda(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+          <option value="">{desabilitado ? 'Escolha o grupo antes' : '—'}</option>
+          {opcoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+        {!desabilitado && <button type="button" className="botao-sec" title={`Adicionar ${rotulo.toLowerCase()}`} style={{ minWidth: 48 }} onClick={nova}>+</button>}
+      </div>
+    </div>
+  )
+}
 const UNIDADES = ['un', 'cx', 'pct', 'm', 'rolo']
 const baixo = (p: ProdutoTI) => p.estoque_minimo > 0 && Number(p.quantidade) <= Number(p.estoque_minimo)
 
@@ -26,12 +58,14 @@ export function useProdutosTI() {
 
 export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const { produtos, recarregar } = useProdutosTI()
+  const { classes } = useClasses()
+  const nomeClasse = (id: number | null) => classes.find((c) => c.id === id)?.nome
   const [modo, setModo] = useState<'' | 'novo' | 'xml'>('')
   const [editar, setEditar] = useState<ProdutoTI | null>(null)
   const [mov, setMov] = useState<ProdutoTI | null>(null)
   const [hist, setHist] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
-  const lista = produtos.filter((p) => !busca || p.nome.toLowerCase().includes(busca.toLowerCase()))
+  const lista = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [grande, setGrande] = useState('')
   useEffect(() => { linksFotos(produtos.map((p) => p.foto_path).filter(Boolean) as string[]).then(setUrls) }, [produtos])
@@ -59,7 +93,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   {p.foto_path && urls[p.foto_path] ? <button type="button" onClick={() => setGrande(urls[p.foto_path!])} style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><img src={urls[p.foto_path]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, display: 'block' }} /></button> : <span style={{ fontSize: 30 }} aria-hidden="true">🧰</span>}
-                  <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{p.categoria ?? 'sem categoria'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
+                  <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{[p.marca, p.modelo].filter(Boolean).join(' ')}{p.marca || p.modelo ? ' · ' : ''}{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
                 <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -78,7 +112,10 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
 
 function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI; nomeInicial?: string; fechar: () => void; feito: (id?: number) => void }) {
   const { simulando } = useAuth()
-  const [f, setF] = useState({ nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', ativo: atual?.ativo ?? true })
+  const { classes, recarregarClasses } = useClasses()
+  const [f, setF] = useState({ marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', serie: atual?.numero_serie ?? '', obs: atual?.observacao ?? '',
+    grupo: atual?.grupo_id ? String(atual.grupo_id) : '', subgrupo: atual?.subgrupo_id ? String(atual.subgrupo_id) : '',
+    nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', ativo: atual?.ativo ?? true })
   const [erro, setErro] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -91,7 +128,7 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
     if (foto) {
       try { foto_path = await enviarFotoTI(foto, 'produtos') } catch { setSalvando(false); setErro('Não foi possível enviar a foto.'); return }
     }
-    const dados = { foto_path, nome: f.nome.trim(), categoria: f.categoria || null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
+    const dados = { foto_path, nome: f.nome.trim(), categoria: f.categoria || null, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.serie.trim() || null, observacao: f.obs.trim() || null, grupo_id: f.grupo ? Number(f.grupo) : null, subgrupo_id: f.subgrupo ? Number(f.subgrupo) : null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
     const r = atual ? await supabase.from('ti_produtos').update(dados).eq('id', atual.id).select('id').single() : await supabase.from('ti_produtos').insert(dados).select('id').single()
     setSalvando(false)
     if (r.error) { setErro(r.error.code === '23505' ? 'Já existe produto com esse código de barras.' : 'Não foi possível salvar.'); return }
@@ -102,13 +139,28 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
       <h3>{atual ? 'Editar produto' : 'Novo produto'}</h3>
       <div className="form-linha">
         <div className="campo"><label htmlFor="fp-nome">Nome</label><input id="fp-nome" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} placeholder="Ex.: Toner HP 105A" /></div>
-        <div className="campo curto"><label htmlFor="fp-cat">Categoria</label><select id="fp-cat" value={f.categoria} onChange={(e) => setF({ ...f, categoria: e.target.value })}><option value="">—</option>{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></div>
+      </div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="fp-marca">Marca</label><input id="fp-marca" value={f.marca} onChange={(e) => setF({ ...f, marca: e.target.value })} placeholder="Ex.: HP" /></div>
+        <div className="campo"><label htmlFor="fp-modelo">Modelo</label><input id="fp-modelo" value={f.modelo} onChange={(e) => setF({ ...f, modelo: e.target.value })} placeholder="Ex.: CF258A" /></div>
+        <div className="campo"><label htmlFor="fp-serie">Nº de série (opcional)</label><input id="fp-serie" value={f.serie} onChange={(e) => setF({ ...f, serie: e.target.value })} /></div>
+      </div>
+      <div className="form-linha">
+        <SelectClasse id="fp-cat" rotulo="Categoria" tipo="categoria" valor={classes.find((c) => c.tipo === 'categoria' && c.nome === f.categoria)?.id.toString() ?? ''}
+          opcoes={classes.filter((c) => c.tipo === 'categoria')} onNova={recarregarClasses}
+          onMuda={(v) => setF((x) => ({ ...x, categoria: classes.find((c) => String(c.id) === v)?.nome ?? (v ? x.categoria : '') }))} />
+        <SelectClasse id="fp-grupo" rotulo="Grupo" tipo="grupo" valor={f.grupo} opcoes={classes.filter((c) => c.tipo === 'grupo')} onNova={recarregarClasses}
+          onMuda={(v) => setF((x) => ({ ...x, grupo: v, subgrupo: '' }))} />
+        <SelectClasse id="fp-sub" rotulo="Subgrupo" tipo="subgrupo" pai={f.grupo ? Number(f.grupo) : null} valor={f.subgrupo} desabilitado={!f.grupo}
+          opcoes={classes.filter((c) => c.tipo === 'subgrupo' && String(c.pai_id) === f.grupo)} onNova={recarregarClasses}
+          onMuda={(v) => setF((x) => ({ ...x, subgrupo: v }))} />
       </div>
       <div className="form-linha">
         <div className="campo curto"><label htmlFor="fp-un">Unidade</label><select id="fp-un" value={f.unidade} onChange={(e) => setF({ ...f, unidade: e.target.value })}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="fp-min">Estoque mínimo</label><input id="fp-min" inputMode="decimal" value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value })} /></div>
         <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label><input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} /></div>
       </div>
+      <div className="campo"><label htmlFor="fp-obs">Observação</label><textarea id="fp-obs" rows={2} value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} placeholder="Ex.: compatível com a impressora do RH" /></div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <BotaoFoto texto={foto || atual?.foto_path ? '📷 Trocar foto' : '📷 Tirar foto do produto'} onFoto={setFoto} />
         {foto && <img src={URL.createObjectURL(foto)} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />}

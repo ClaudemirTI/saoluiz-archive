@@ -1,0 +1,3 @@
+-- Aplicada pelo painel (ti_produtos_campos_grupos): tabela ti_classes (categoria, grupo, subgrupo com pai_id),
+-- categorias/grupos/subgrupos iniciais e colunas marca, modelo, numero_serie, observacao, grupo_id, subgrupo_id em ti_produtos.
+-- Ver o histórico de migrações do Supabase para o SQL completo.
