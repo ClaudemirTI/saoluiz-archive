@@ -260,6 +260,16 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
       <input id={`fe-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} /></div>
   )
 
+  // 🎲 número aleatório de 6 dígitos que ainda não existe
+  async function gerarPlaqueta() {
+    for (let i = 0; i < 8; i++) {
+      const n = String(Math.floor(100000 + Math.random() * 900000))
+      const { count } = await supabase.from('ti_equipamentos').select('id', { count: 'exact', head: true }).eq('plaqueta', n)
+      if (!count) { setF((x) => ({ ...x, plaqueta: n })); return }
+    }
+    setErro('Não consegui gerar um número livre. Tente de novo.')
+  }
+
   async function salvar(e: FormEvent) {
     e.preventDefault()
     setErro('')
@@ -295,7 +305,12 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
     <form className="cartao form" onSubmit={salvar} noValidate>
       <h3>{atual ? `Editar ${atual.plaqueta}` : reserva ? 'Novo produto no Estoque TI (reserva)' : 'Novo equipamento'}</h3>
       <div className="form-linha">
-        {campo('plaqueta', 'Nº da plaqueta', { placeholder: 'Ex.: 000123' }, true)}
+        <div className="campo curto"><label htmlFor="fe-plaqueta">Nº da plaqueta</label>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input id="fe-plaqueta" value={f.plaqueta} onChange={(e) => setF({ ...f, plaqueta: e.target.value })} placeholder="Ex.: 000123" style={{ flex: 1, minWidth: 0 }} />
+            {!atual && <button type="button" className="botao-sec" title="Gerar número aleatório" style={{ minWidth: 48 }} onClick={gerarPlaqueta}>🎲</button>}
+          </div>
+        </div>
         <div className="campo"><label htmlFor="fe-tipo">Tipo</label>
           <select id="fe-tipo" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}</select></div>
         {campo('marca', 'Marca', {}, true)}
