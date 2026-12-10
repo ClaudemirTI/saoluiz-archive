@@ -139,18 +139,25 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
   useEffect(() => { if (novo) setTimeout(() => document.getElementById('acao-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }, [novo])
+  // itens do TI (setor TI e reservas) ficam fora do acervo das filiais, no cartão próprio "TI"
+  const tiSetor = setores.find((x) => x.nome === 'TI')?.id
+  const ehTI = (e: Equip) => e.situacao === 'reserva' || (!!tiSetor && e.setor_id === tiSetor)
+  const verTI = filial === 'ti'
   const lista = equips.filter((e) =>
     (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
-    && (!filial || e.filial_id === Number(filial)) && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
-    && (situacao === 'todos' || (situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
-  const grupos = filiais.map((f) => ({ f, itens: lista.filter((e) => e.filial_id === f.id) })).filter((g) => g.itens.length > 0)
+    && (verTI ? ehTI(e) : !ehTI(e) && (!filial || e.filial_id === Number(filial)))
+    && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
+    && (situacao === 'todos' || (verTI ? e.situacao !== 'baixado' : situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
+  const grupos = verTI ? [{ f: { id: -1, codigo: 'TI', nome: 'Estoque e retaguarda' } as Filial, itens: lista }].filter((g) => g.itens.length > 0)
+    : filiais.map((f) => ({ f, itens: lista.filter((e) => e.filial_id === f.id) })).filter((g) => g.itens.length > 0)
+  const doTI = equips.filter((e) => ehTI(e) && e.situacao !== 'baixado')
 
   return (
     <>
       <section className="grade" aria-label="Filiais" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 10 }}>
         {[{ id: 0, codigo: '', nome: 'Todas as filiais' } as Filial, ...filiais].map((f) => {
-          const doAcervo = equips.filter((e) => (f.id === 0 || e.filial_id === f.id) && e.situacao !== 'baixado')
-          const acervo = doAcervo.filter((e) => e.situacao !== 'reserva')
+          const doAcervo = equips.filter((e) => (f.id === 0 || e.filial_id === f.id) && e.situacao !== 'baixado' && !ehTI(e))
+          const acervo = doAcervo
           const valor = doAcervo.reduce((t, e) => t + Number(e.compra_valor ?? 0), 0)
           const mob = doAcervo.filter((e) => e.situacao === 'mobilizado').length
           const cons = doAcervo.filter((e) => e.situacao === 'manutencao').length
@@ -165,6 +172,13 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
             </button>
           )
         })}
+        <button type="button" onClick={() => setFilial('ti')} aria-pressed={verTI}
+          className="cartao cartao-link" style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', gap: 6, borderColor: verTI ? 'var(--acento)' : undefined, boxShadow: verTI ? '0 0 0 2px var(--acento)' : undefined, borderStyle: 'dashed' }}>
+          <span className="kpi-rotulo">💻 TI · estoque e retaguarda</span>
+          <span className="kpi-valor">{doTI.length} <span className="kpi-nota">equip.</span></span>
+          <span className="kpi-nota">Imobilizado<br /><strong>{doTI.reduce((t, e) => t + Number(e.compra_valor ?? 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></span>
+          <span className="kpi-nota">{doTI.filter((e) => e.situacao === 'reserva').length} reserva(s) disponível(is)</span>
+        </button>
       </section>
       <div className="form-linha">
         <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
@@ -182,13 +196,13 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
       <div id="acao-lista" />
       {gerenciar && !novo && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="botao" onClick={() => setNovo('escolher')}>+ Adicionar equipamento{filial ? ` na ${nomeFilial[Number(filial)]}` : ''}</button>
+          <button type="button" className="botao" onClick={() => setNovo('escolher')}>+ Adicionar equipamento{verTI ? ' no TI' : filial ? ` na ${nomeFilial[Number(filial)]}` : ''}</button>
           <button type="button" className="botao-sec" onClick={() => setNovo('transferir')}>⇄ Transferir equipamento</button>
         </div>
       )}
       {novo === 'escolher' && (
         <div className="cartao" style={{ gap: 10 }}>
-          <h3>Adicionar equipamento{filial ? ` · ${nomeFilial[Number(filial)]}` : ''}</h3>
+          <h3>Adicionar equipamento{verTI ? ' · TI (reserva)' : filial ? ` · ${nomeFilial[Number(filial)]}` : ''}</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="botao" onClick={() => setNovo('mao')}>✍️ Preencher à mão</button>
             <button type="button" className="botao-sec" onClick={() => setNovo('xml')}>📄 Pelo XML da NF</button>
@@ -196,8 +210,8 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
           </div>
         </div>
       )}
-      {novo === 'mao' && <FormEquip filiais={filiais} setores={setores} filialPadrao={filial ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} />}
-      {novo === 'xml' && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} filialPadrao={filial ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
+      {novo === 'mao' && <FormEquip filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} />}
+      {novo === 'xml' && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
       {novo === 'transferir' && <Transferir equips={lista} filiais={filiais} setores={setores} nomeFilial={nomeFilial} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
       <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (

@@ -56,7 +56,7 @@ export default function Chamados() {
   const [nomes, setNomes] = useState<Record<string, string>>({})
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [time, setTime] = useState<{ id: string; nome_completo: string }[]>([])
-  const [filtro, setFiltro] = useState<'abertos' | 'resolvidos' | 'todos'>('abertos')
+  const [filtro, setFiltro] = useState<'abertos' | 'aprovar' | 'resolvidos' | 'todos'>('abertos')
   const [carregando, setCarregando] = useState(true)
   const [novo, setNovo] = useState(false)
   const [aberto, setAberto] = useState<number | null>(null)
@@ -107,11 +107,14 @@ export default function Chamados() {
     if (equipe) supabase.rpc('listar_equipe_ti').then(({ data }) => setTime((data as { id: string; nome_completo: string }[]) ?? []))
   }, [equipe])
 
+  // resolvido só conta como encerrado depois que o responsável técnico (master) aprova
+  const emAberto = (c: Chamado) => ABERTOS.includes(c.status) || c.aprovacao === 'pendente'
   const visiveis = lista.filter((c) =>
-    filtro === 'todos' ? true : filtro === 'abertos' ? ABERTOS.includes(c.status) : !ABERTOS.includes(c.status),
+    filtro === 'todos' ? true : filtro === 'aprovar' ? c.aprovacao === 'pendente' : filtro === 'abertos' ? emAberto(c) : !emAberto(c),
   )
+  const qtdAprovar = lista.filter((c) => c.aprovacao === 'pendente').length
   const nome = (id: string | null) => (id ? (nomes[id] ?? '—').split(' ').slice(0, 2).join(' ') : '—')
-  const qtdAbertos = lista.filter((c) => ABERTOS.includes(c.status)).length
+  const qtdAbertos = lista.filter(emAberto).length
 
   return (
     <>
@@ -120,6 +123,11 @@ export default function Chamados() {
         <h1>{equipe ? <>Tecnologia da <em>Informação</em></> : 'Chamados de TI'}</h1>
       </header>
 
+      {usuario?.papel === 'master' && qtdAprovar > 0 && filtro !== 'aprovar' && (
+        <button type="button" className="linha-tom tom-espera" style={{ textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', border: 0 }} onClick={() => setFiltro('aprovar')}>
+          ⏳ <strong>{qtdAprovar} chamado(s) resolvido(s) aguardando a sua aprovação</strong> · toque para ver
+        </button>
+      )}
       {equipe && <PainelTI />}
       {!equipe && !novo && <MinhaLoja lojas={filiais.filter((f) => lotacoes.includes(f.id))} setores={setores} abrir={(e) => { setEquipNovo(e); setNovo(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
       {!equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Últimos chamados</h2>}
@@ -127,9 +135,9 @@ export default function Chamados() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <nav className="abas" aria-label="Filtro" style={{ borderBottom: 0 }}>
-          {(['abertos', 'resolvidos', 'todos'] as const).map((f) => (
+          {(['abertos', ...(usuario?.papel === 'master' || qtdAprovar ? ['aprovar'] as const : []), 'resolvidos', 'todos'] as const).map((f) => (
             <button key={f} type="button" className={`aba${filtro === f ? ' ativo' : ''}`} style={{ background: 'none', border: 0, borderBottom: `2px solid ${filtro === f ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }} onClick={() => setFiltro(f)}>
-              {f === 'abertos' ? 'Em aberto' : f === 'resolvidos' ? 'Encerrados' : 'Todos'}
+              {f === 'abertos' ? 'Em aberto' : f === 'aprovar' ? `⏳ Aguardando aprovação (${qtdAprovar})` : f === 'resolvidos' ? 'Encerrados' : 'Todos'}
             </button>
           ))}
         </nav>
