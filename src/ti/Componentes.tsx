@@ -7,6 +7,7 @@ export interface Peca {
   id: number; equipamento_id: number; tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null
   descricao: string | null; numero_serie: string | null; instalado_em: string; instalado_chamado_id: number | null
   removido_em: string | null; removido_chamado_id: number | null; removido_motivo: string | null; destino: string | null
+  exclusao_pedida_em: string | null; exclusao_motivo: string | null; excluido_em: string | null
 }
 export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: boolean }> = {
   memoria: { nome: 'Memória', icone: '🧠', gb: true }, armazenamento: { nome: 'Armazenamento (SSD/HD)', icone: '💾', gb: true },
@@ -53,12 +54,30 @@ export function useCompatPecas(equipamento: number) {
 
 // Ficha do equipamento: o que tem nele + adicionar/remover + histórico de peças
 export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; gerenciar: boolean }) {
-  const { simulando } = useAuth()
+  const { simulando, usuario } = useAuth()
+  const master = usuario?.papel === 'master'
+  const [excluindo, setExcluindo] = useState<Peca | null>(null)
+  const [motivoEx, setMotivoEx] = useState('')
+  async function pedirExclusao() {
+    if (simulando || !excluindo) return
+    if (motivoEx.trim().length < 3) { window.alert('Escreva o motivo.'); return }
+    const { data, error } = await supabase.rpc('ti_pedir_exclusao_peca', { p_id: excluindo.id, p_motivo: motivoEx })
+    if (error) { window.alert('Não foi possível pedir a exclusão.'); return }
+    if (data === 'pendente') window.alert('Pedido de exclusão enviado. Fica pendente até o master aprovar.')
+    setExcluindo(null); setMotivoEx(''); recarregarPecas()
+  }
+  async function decidir(p: Peca, aprovar: boolean) {
+    if (simulando) return
+    const { error } = await supabase.rpc('ti_decidir_exclusao_peca', { p_id: p.id, p_aprovar: aprovar })
+    if (error) { window.alert('Não foi possível registrar.'); return }
+    recarregarPecas()
+  }
   const { pecas, recarregarPecas } = useCompatPecas(equipamento)
   const [novo, setNovo] = useState(false)
   const [hist, setHist] = useState(false)
-  const ativas = pecas.filter((p) => !p.removido_em)
-  const removidas = pecas.filter((p) => p.removido_em)
+  const ativas = pecas.filter((p) => !p.removido_em && !p.excluido_em)
+  const removidas = pecas.filter((p) => p.removido_em && !p.excluido_em)
+  const pendentes = ativas.filter((p) => p.exclusao_pedida_em)
 
   const [removendo, setRemovendo] = useState<Peca | null>(null)
   const [motivo, setMotivo] = useState('')
@@ -86,14 +105,41 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
       <ResumoPecas pecas={ativas} />
       {gerenciar && ativas.length > 0 && (
         <details>
-          <summary className="kpi-nota" style={{ cursor: 'pointer' }}>Ver peça por peça (nº de série, remover)</summary>
+          <summary className="kpi-nota" style={{ cursor: 'pointer' }}>Ver peça por peça (nº de série, retirar, excluir)</summary>
           <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'grid', gap: 6 }}>
             {ativas.map((p) => (
               <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)}{p.numero_serie ? ` · série ${p.numero_serie}` : ''} <span className="kpi-nota">· desde {new Date(p.instalado_em).toLocaleDateString('pt-BR')}{p.instalado_chamado_id ? ` (chamado #${p.instalado_chamado_id})` : ''}</span>{' '}
-                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setRemovendo(p); setMotivo('') }}>Remover</button></li>
+                {p.exclusao_pedida_em ? <span className="etiqueta" style={{ marginLeft: 4 }}>⏳ exclusão pendente</span> : (<>
+                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setRemovendo(p); setMotivo('') }}>Retirar</button>{' '}
+                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setExcluindo(p); setMotivoEx('') }}>🗑️ Excluir</button></>)}</li>
             ))}
           </ul>
         </details>
+      )}
+      {pendentes.length > 0 && (
+        <div className="linha-tom tom-espera" style={{ display: 'grid', gap: 8 }}>
+          <strong>⏳ Exclusão aguardando aprovação do master</strong>
+          {pendentes.map((p) => (
+            <div key={p.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)} <span className="kpi-nota">· {p.exclusao_motivo}</span></span>
+              {master && <span style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="botao" style={{ height: 36 }} onClick={() => decidir(p, true)}>✔ Aprovar exclusão</button>
+                <button type="button" className="botao-sec" style={{ height: 36 }} onClick={() => decidir(p, false)}>Recusar</button>
+              </span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {excluindo && (
+        <div className="linha-tom tom-recusa" style={{ display: 'grid', gap: 8 }}>
+          <strong>🗑️ Excluir do cadastro: {TIPOS_PECA[excluindo.tipo]?.nome} · {nomePeca(excluindo)}</strong>
+          <span className="kpi-nota">Use para peça lançada errado. {master ? 'Como master, a exclusão vale na hora.' : 'Fica pendente até o master aprovar.'} (Para peça que saiu da máquina, use "Retirar".)</span>
+          <div className="campo"><label htmlFor="ex-mot">Motivo</label><input id="ex-mot" value={motivoEx} onChange={(e) => setMotivoEx(e.target.value)} placeholder="Ex.: cadastrei em duplicidade" /></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="botao" onClick={pedirExclusao}>{master ? 'Excluir' : 'Pedir exclusão'}</button>
+            <button type="button" className="botao-sec" onClick={() => setExcluindo(null)}>Cancelar</button>
+          </div>
+        </div>
       )}
       {removendo && (
         <div className="linha-tom tom-espera" style={{ display: 'grid', gap: 8 }}>
@@ -169,7 +215,7 @@ export function TrocarPeca({ equipamento, chamado }: { equipamento: number; cham
   const [sai, setSai] = useState('')
   const [destino, setDestino] = useState<'lixo' | 'estoque'>('lixo')
   const [produtos, setProdutos] = useState<{ id: number; nome: string; marca: string | null; modelo: string | null; quantidade: number }[]>([])
-  const ativas = pecas.filter((p) => !p.removido_em)
+  const ativas = pecas.filter((p) => !p.removido_em && !p.excluido_em)
   const trocadas = pecas.filter((p) => p.instalado_chamado_id === chamado || p.removido_chamado_id === chamado)
   useEffect(() => { if (abrir) supabase.from('ti_produtos').select('id, nome, marca, modelo, quantidade').eq('ativo', true).gt('quantidade', 0).order('nome').then(({ data }) => setProdutos((data as typeof produtos) ?? [])) }, [abrir])
   const saindo = ativas.find((p) => String(p.id) === sai)
