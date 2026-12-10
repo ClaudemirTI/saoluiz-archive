@@ -11,6 +11,7 @@ import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 import { ProdutosTI } from '../ti/EstoqueProdutos'
 import { Relatorios } from '../ti/Relatorios'
 import { PecasFicha } from '../ti/Componentes'
+import { LixoEletronico } from '../ti/LixoEletronico'
 import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
@@ -52,7 +53,7 @@ export default function Patrimonio() {
   const { nivel, minhasFiliais, simulando } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const gerenciar = nivel('patrimonio') === 'gerenciar'
-  const [aba, setAba] = useState<'lista' | 'estoque' | 'relatorios' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>(busca.get('aba') === 'estoque' ? 'estoque' : busca.get('aba') === 'relatorios' ? 'relatorios' : 'lista')
+  const [aba, setAba] = useState<'lista' | 'estoque' | 'lixo' | 'relatorios' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>(busca.get('aba') === 'estoque' ? 'estoque' : busca.get('aba') === 'relatorios' ? 'relatorios' : busca.get('aba') === 'lixo' ? 'lixo' : 'lista')
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [setores, setSetores] = useState<Setor[]>([])
   const [equips, setEquips] = useState<Equip[]>([])
@@ -97,8 +98,8 @@ export default function Patrimonio() {
   }
 
   const ABAS = gerenciar
-    ? [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['relatorios', 'Relatórios'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
-    : [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['relatorios', 'Relatórios']] as const
+    ? [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['lixo', '♻️ Lixo eletrônico'], ['relatorios', 'Relatórios'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
+    : [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['lixo', '♻️ Lixo eletrônico'], ['relatorios', 'Relatórios']] as const
 
   return (
     <>
@@ -114,6 +115,7 @@ export default function Patrimonio() {
         ))}
       </nav>
       {aba === 'lista' && <Lista equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} carregando={carregando} abrir={abrir} recarregar={carregar} />}
+      {aba === 'lixo' && <LixoEletronico filiais={filiais} gerenciar={gerenciar} />}
       {aba === 'relatorios' && <Relatorios filiais={filiais} setores={setores} />}
       {aba === 'estoque' && <EstoqueTI equips={equips} nomeFilial={nomeFilial} carregando={carregando} abrir={abrir} gerenciar={gerenciar} filiais={filiais} setores={setores} recarregar={carregar} />}
       {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}

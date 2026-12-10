@@ -6,7 +6,7 @@ import { useAuth } from '../auth'
 export interface Peca {
   id: number; equipamento_id: number; tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null
   descricao: string | null; numero_serie: string | null; instalado_em: string; instalado_chamado_id: number | null
-  removido_em: string | null; removido_chamado_id: number | null; removido_motivo: string | null
+  removido_em: string | null; removido_chamado_id: number | null; removido_motivo: string | null; destino: string | null
 }
 export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: boolean }> = {
   memoria: { nome: 'Memória', icone: '🧠', gb: true }, armazenamento: { nome: 'Armazenamento (SSD/HD)', icone: '💾', gb: true },
@@ -60,13 +60,13 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
   const ativas = pecas.filter((p) => !p.removido_em)
   const removidas = pecas.filter((p) => p.removido_em)
 
-  async function remover(p: Peca) {
-    if (simulando) return
-    const motivo = window.prompt(`Remover ${TIPOS_PECA[p.tipo]?.nome}: ${nomePeca(p)}?\nMotivo:`)
-    if (motivo == null) return
-    const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: p.id, p_entra: null, p_chamado: null, p_motivo: motivo })
+  const [removendo, setRemovendo] = useState<Peca | null>(null)
+  const [motivo, setMotivo] = useState('')
+  async function remover(destino: 'lixo' | 'estoque') {
+    if (simulando || !removendo) return
+    const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: removendo.id, p_entra: null, p_chamado: null, p_motivo: motivo, p_destino: destino })
     if (error) { window.alert('Não foi possível remover.'); return }
-    recarregarPecas()
+    setRemovendo(null); setMotivo(''); recarregarPecas()
   }
 
   return (
@@ -90,15 +90,27 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
           <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'grid', gap: 6 }}>
             {ativas.map((p) => (
               <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)}{p.numero_serie ? ` · série ${p.numero_serie}` : ''} <span className="kpi-nota">· desde {new Date(p.instalado_em).toLocaleDateString('pt-BR')}{p.instalado_chamado_id ? ` (chamado #${p.instalado_chamado_id})` : ''}</span>{' '}
-                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => remover(p)}>Remover</button></li>
+                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setRemovendo(p); setMotivo('') }}>Remover</button></li>
             ))}
           </ul>
         </details>
       )}
+      {removendo && (
+        <div className="linha-tom tom-espera" style={{ display: 'grid', gap: 8 }}>
+          <strong>Retirar {TIPOS_PECA[removendo.tipo]?.nome}: {nomePeca(removendo)}</strong>
+          <div className="campo"><label htmlFor="rm-mot">Motivo</label><input id="rm-mot" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: queimou; upgrade" /></div>
+          <span className="kpi-nota">Para onde vai a peça?</span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="botao" onClick={() => remover('lixo')}>♻️ Lixo eletrônico (estragada)</button>
+            <button type="button" className="botao-sec" onClick={() => remover('estoque')}>📦 Estoque TI (ainda funciona)</button>
+            <button type="button" className="botao-sec" onClick={() => setRemovendo(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
       {hist && (
         <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 14 }}>
           {removidas.map((p) => (
-            <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)} · de {new Date(p.instalado_em).toLocaleDateString('pt-BR')} até {new Date(p.removido_em!).toLocaleDateString('pt-BR')}{p.removido_chamado_id ? ` · chamado #${p.removido_chamado_id}` : ''}{p.removido_motivo ? ` · ${p.removido_motivo}` : ''}</li>
+            <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)} · de {new Date(p.instalado_em).toLocaleDateString('pt-BR')} até {new Date(p.removido_em!).toLocaleDateString('pt-BR')}{p.removido_chamado_id ? ` · chamado #${p.removido_chamado_id}` : ''}{p.removido_motivo ? ` · ${p.removido_motivo}` : ''}{p.destino === 'lixo' ? ' · ♻️ lixo' : p.destino === 'estoque' ? ' · 📦 voltou ao estoque' : ''}</li>
           ))}
         </ul>
       )}
@@ -155,6 +167,7 @@ export function TrocarPeca({ equipamento, chamado }: { equipamento: number; cham
   const { pecas, recarregarPecas } = useCompatPecas(equipamento)
   const [abrir, setAbrir] = useState(false)
   const [sai, setSai] = useState('')
+  const [destino, setDestino] = useState<'lixo' | 'estoque'>('lixo')
   const [produtos, setProdutos] = useState<{ id: number; nome: string; marca: string | null; modelo: string | null; quantidade: number }[]>([])
   const ativas = pecas.filter((p) => !p.removido_em)
   const trocadas = pecas.filter((p) => p.instalado_chamado_id === chamado || p.removido_chamado_id === chamado)
@@ -170,9 +183,15 @@ export function TrocarPeca({ equipamento, chamado }: { equipamento: number; cham
               <option value="">Nenhuma (só instalar uma nova)</option>
               {ativas.map((p) => <option key={p.id} value={p.id}>{TIPOS_PECA[p.tipo]?.icone} {TIPOS_PECA[p.tipo]?.nome}: {nomePeca(p)}{p.numero_serie ? ` (${p.numero_serie})` : ''}</option>)}
             </select></div>
+          {sai && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Destino da peça que sai">
+              <button type="button" className={`nivel-btn${destino === 'lixo' ? ' ativo' : ''}`} onClick={() => setDestino('lixo')}>♻️ Lixo eletrônico (estragada)</button>
+              <button type="button" className={`nivel-btn${destino === 'estoque' ? ' ativo' : ''}`} onClick={() => setDestino('estoque')}>📦 Volta ao Estoque TI (funciona)</button>
+            </div>
+          )}
           <strong style={{ fontSize: 14 }}>Qual peça entra?</strong>
           <FormPeca key={sai} tipoInicial={saindo?.tipo} comQtd={false} produtos={produtos} fechar={() => setAbrir(false)} salvar={async (d) => {
-            const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: sai ? Number(sai) : null, p_entra: d, p_chamado: chamado, p_motivo: 'Troca pelo chamado' })
+            const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: sai ? Number(sai) : null, p_entra: d, p_chamado: chamado, p_motivo: 'Troca pelo chamado', p_destino: destino })
             if (error) return error.message.includes('insuficiente') ? 'Sem saldo desse produto no Estoque TI.' : 'Não foi possível trocar.'
             setAbrir(false); setSai(''); recarregarPecas(); return ''
           }} />
