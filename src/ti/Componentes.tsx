@@ -11,7 +11,7 @@ export interface Peca {
 export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: boolean }> = {
   memoria: { nome: 'Memória', icone: '🧠', gb: true }, armazenamento: { nome: 'Armazenamento (SSD/HD)', icone: '💾', gb: true },
   processador: { nome: 'Processador', icone: '⚙️' }, fonte: { nome: 'Fonte', icone: '🔌' }, placa_mae: { nome: 'Placa-mãe', icone: '🖥️' },
-  rede: { nome: 'Rede / Wi-Fi', icone: '📶' }, teclado: { nome: 'Teclado', icone: '⌨️' }, mouse: { nome: 'Mouse', icone: '🖱️' }, outro: { nome: 'Outro', icone: '🧩' },
+  rede: { nome: 'Rede / Wi-Fi', icone: '📶' }, monitor: { nome: 'Monitor', icone: '🖵' }, teclado: { nome: 'Teclado', icone: '⌨️' }, mouse: { nome: 'Mouse', icone: '🖱️' }, outro: { nome: 'Outro', icone: '🧩' },
 }
 const gb = (n: number) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
 export const nomePeca = (p: Pick<Peca, 'marca' | 'modelo' | 'capacidade_gb' | 'descricao'>) =>
