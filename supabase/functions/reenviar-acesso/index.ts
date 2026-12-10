@@ -38,13 +38,16 @@ Deno.serve(async (req: Request) => {
   const { data: alvo } = await admin.from("usuarios").select("email, nome_completo").eq("id", id).maybeSingle();
   if (!alvo?.email) return json({ erro: "Usuário não encontrado." }, 404);
 
+  let link: string | null = null;
   const { error } = await admin.auth.resetPasswordForEmail(alvo.email, { redirectTo });
   if (error) {
-    const limite = /rate|limit|seconds/i.test(error.message);
-    return json({ erro: limite ? "Muitos e-mails enviados agora. Espere alguns minutos e tente de novo." : "Não foi possível enviar o e-mail." }, 400);
+    // e-mail bloqueado (limite de envios): gera o link para o master mandar (ex.: WhatsApp)
+    const { data: gerado, error: erroLink } = await admin.auth.admin.generateLink({ type: "recovery", email: alvo.email, options: { redirectTo } });
+    link = gerado?.properties?.action_link ?? null;
+    if (erroLink || !link) return json({ erro: "Não foi possível gerar o link agora. Tente de novo em alguns minutos." }, 400);
   }
   await admin.from("atividades").insert({
     usuario_id: quem.user.id, aplicacao: "portal", acao: "reenviou_acesso", detalhes: { usuario_id: id },
   });
-  return json({ ok: true, email: alvo.email });
+  return json({ ok: true, email: alvo.email, link });
 });

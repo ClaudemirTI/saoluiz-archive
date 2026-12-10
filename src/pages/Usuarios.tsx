@@ -9,6 +9,7 @@ const PAPEIS = Object.keys(NOME_PAPEL) as Papel[]
 
 export default function Usuarios() {
   const { usuario: eu } = useAuth()
+  const [linkAcesso, setLinkAcesso] = useState<{ nome: string; link: string } | null>(null)
   const [lista, setLista] = useState<Usuario[]>([])
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [aberto, setAberto] = useState<{ id: string; modo: 'aprovar' | 'editar' } | null>(null)
@@ -67,6 +68,8 @@ export default function Usuarios() {
     })
     const msg = (data as { erro?: string } | null)?.erro
     if (error || msg) { setErro(msg ?? 'Não foi possível enviar o link.'); return }
+    const lk = (data as { link?: string | null } | null)?.link
+    if (lk) { setLinkAcesso({ nome: u.nome_completo, link: lk }); setAviso('O e-mail está bloqueado agora (limite de envios). Mande o link abaixo para a pessoa.'); return }
     setAviso(`Link enviado para ${u.email}. Ela abre o e-mail, cria a senha e entra com o CPF.`)
   }
 
@@ -92,7 +95,8 @@ export default function Usuarios() {
       return
     }
     if (data?.ok) {
-      setNOk(`Convite enviado para ${nEmail.trim().toLowerCase()}. A pessoa cria a própria senha pelo link do e-mail.`)
+      if (data.link) setLinkAcesso({ nome: nNome.trim(), link: data.link as string })
+      setNOk(data.link ? 'Usuário criado. O e-mail está bloqueado agora (limite de envios), então mande o link abaixo para a pessoa.' : `Convite enviado para ${nEmail.trim().toLowerCase()}. A pessoa cria a própria senha pelo link do e-mail.`)
       setNNome(''); setNNasc(''); setNCpf(''); setNEmail(''); setNFiliais([])
       carregar()
     }
@@ -164,6 +168,7 @@ export default function Usuarios() {
       )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       {aviso && <div className="aviso aviso-ok" role="status">{aviso}</div>}
+      {linkAcesso && <LinkAcesso {...linkAcesso} fechar={() => setLinkAcesso(null)} />}
       <div className="tabela-box">
         <table>
           <thead>
@@ -226,5 +231,23 @@ export default function Usuarios() {
         </table>
       </div>
     </>
+  )
+}
+
+// Link de acesso quando o e-mail não pode ser enviado: o master manda pelo WhatsApp (vale uma vez)
+function LinkAcesso({ nome, link, fechar }: { nome: string; link: string; fechar: () => void }) {
+  const [copiado, setCopiado] = useState(false)
+  const texto = `Olá, ${nome.split(' ')[0]}! Este é o seu acesso ao São Luiz Archive. Abra o link, crie a sua senha e depois entre com o seu CPF: ${link}`
+  return (
+    <div className="aviso aviso-ok" role="status" style={{ display: 'grid', gap: 8 }}>
+      <strong>🔗 Link de acesso de {nome}</strong>
+      <span className="kpi-nota">Mande só para a própria pessoa: com ele, ela cria a senha. O link vale uma vez e expira em algumas horas.</span>
+      <input readOnly value={link} onFocus={(e) => e.target.select()} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 6, border: '1px solid var(--borda-2)', font: 'inherit', fontSize: 13 }} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="botao" onClick={async () => { try { await navigator.clipboard.writeText(texto); setCopiado(true) } catch { /* copie pelo campo */ } }}>{copiado ? '✔ Copiado' : '📋 Copiar mensagem'}</button>
+        <a className="botao-sec" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">💬 Enviar pelo WhatsApp</a>
+        <button type="button" className="botao-sec" onClick={fechar}>Fechar</button>
+      </div>
+    </div>
   )
 }

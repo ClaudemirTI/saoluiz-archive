@@ -70,15 +70,22 @@ Deno.serve(async (req: Request) => {
     return json({ erro: "Já existe um usuário com esse CPF ou e-mail." }, 409);
   }
 
-  const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { nome_completo: nome, cpf, data_nascimento: nascimento },
-    redirectTo,
-  });
-  if (erroConvite || !convite?.user) {
-    return json({ erro: "Não foi possível enviar o convite por e-mail. Tente de novo em alguns minutos." }, 400);
+  const meta = { nome_completo: nome, cpf, data_nascimento: nascimento };
+  let novoId = "";
+  let link: string | null = null;
+  const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(email, { data: meta, redirectTo });
+  if (!erroConvite && convite?.user) {
+    novoId = convite.user.id;
+  } else {
+    // e-mail bloqueado (limite de envios): cria o usuário e devolve o link para o master mandar (ex.: WhatsApp)
+    const { data: gerado, error: erroLink } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: meta, redirectTo } });
+    if (erroLink || !gerado?.user) {
+      return json({ erro: "Não foi possível criar o convite. Tente de novo em alguns minutos." }, 400);
+    }
+    novoId = gerado.user.id;
+    link = gerado.properties?.action_link ?? null;
   }
 
-  const novoId = convite.user.id;
   await admin
     .from("usuarios")
     .update({ status: "ativo", papel, aprovado_por: quem.user.id, aprovado_em: new Date().toISOString() })
@@ -100,5 +107,5 @@ Deno.serve(async (req: Request) => {
     detalhes: { usuario_id: novoId, papel, filiais, permissoes: acessos },
   });
 
-  return json({ ok: true });
+  return json({ ok: true, link });
 });
