@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase, type Nivel, type Usuario } from './supabase'
+import { supabase, type Nivel, type Usuario, modoVerComo } from './supabase'
 import { aplicarTema, type Tema } from './tema'
 
 interface Ctx {
@@ -31,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [carregando, setCarregando] = useState(true)
   const [permissoes, setPermissoes] = useState<Record<string, Nivel>>({})
   const [sim, setSim] = useState<Simulacao | null>(null)
+  modoVerComo.ativo = !!sim
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {

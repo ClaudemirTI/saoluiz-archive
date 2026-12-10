@@ -1,0 +1,5 @@
+-- Aplicadas pelo painel em 10/12/2026:
+-- login_tentativas: tabela (cpf_hash, em) só para a função login-cpf (5 erros em 15 min bloqueiam o CPF por 15 min).
+-- chamado_equipamentos_da_filial: função equipamentos_da_filial(p_filial) (quem abre chamado vê os equipamentos em uso das lojas em que está lotado)
+--   e abrir_chamado aceita equipamento de uma loja em que a pessoa está lotada.
+-- Ver o histórico de migrações do Supabase para o SQL completo.

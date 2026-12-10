@@ -9,6 +9,7 @@ import { lerNFe, type NotaLida } from '../hort/nfe'
 import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 import { ProdutosTI } from '../ti/EstoqueProdutos'
+import { Relatorios } from '../ti/Relatorios'
 import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
@@ -50,7 +51,7 @@ export default function Patrimonio() {
   const { nivel, minhasFiliais, simulando } = useAuth()
   const [busca, setBusca] = useSearchParams()
   const gerenciar = nivel('patrimonio') === 'gerenciar'
-  const [aba, setAba] = useState<'lista' | 'estoque' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>(busca.get('aba') === 'estoque' ? 'estoque' : 'lista')
+  const [aba, setAba] = useState<'lista' | 'estoque' | 'relatorios' | 'importar' | 'etiquetas' | 'setores' | 'tecnicos'>(busca.get('aba') === 'estoque' ? 'estoque' : busca.get('aba') === 'relatorios' ? 'relatorios' : 'lista')
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [setores, setSetores] = useState<Setor[]>([])
   const [equips, setEquips] = useState<Equip[]>([])
@@ -95,8 +96,8 @@ export default function Patrimonio() {
   }
 
   const ABAS = gerenciar
-    ? [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
-    : [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI']] as const
+    ? [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['relatorios', 'Relatórios'], ['importar', 'Importar planilha'], ['etiquetas', 'Etiquetas QR'], ['setores', 'Setores e pessoas'], ['tecnicos', 'Técnicos e terceiros']] as const
+    : [['lista', 'Acervo por filial'], ['estoque', 'Estoque TI'], ['relatorios', 'Relatórios']] as const
 
   return (
     <>
@@ -112,6 +113,7 @@ export default function Patrimonio() {
         ))}
       </nav>
       {aba === 'lista' && <Lista equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} carregando={carregando} abrir={abrir} recarregar={carregar} />}
+      {aba === 'relatorios' && <Relatorios filiais={filiais} setores={setores} />}
       {aba === 'estoque' && <EstoqueTI equips={equips} nomeFilial={nomeFilial} carregando={carregando} abrir={abrir} gerenciar={gerenciar} filiais={filiais} setores={setores} recarregar={carregar} />}
       {aba === 'importar' && gerenciar && <Importar filiais={filiais} setores={setores} existentes={new Set(equips.map((e) => e.plaqueta))} recarregar={carregar} />}
       {aba === 'etiquetas' && gerenciar && <Etiquetas equips={equips} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} />}

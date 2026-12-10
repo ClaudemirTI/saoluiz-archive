@@ -33,7 +33,13 @@ export default function Login() {
       body: { cpf: soDigitos(cpf), senha },
     })
     if (error || !data?.access_token) {
-      setErro(ERRO_PADRAO)
+      // 429 = muitas tentativas erradas: mostra a mensagem do servidor
+      let msg = ERRO_PADRAO
+      try {
+        const ctx = (error as { context?: Response } | null)?.context
+        if (ctx?.status === 429) msg = ((await ctx.json()) as { erro?: string }).erro ?? msg
+      } catch { /* mantém a mensagem padrão */ }
+      setErro(msg)
       setEnviando(false)
       return
     }

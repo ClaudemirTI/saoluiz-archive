@@ -47,8 +47,10 @@ const SEM_EQUIPAMENTO = ['sistema', 'acesso']
 const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export default function Chamados() {
-  const { usuario, nivel } = useAuth()
+  const { usuario, nivel, minhasFiliais } = useAuth()
   const equipe = nivel('ti') === 'gerenciar'
+  const [lotacoes, setLotacoes] = useState<number[]>([])
+  useEffect(() => { minhasFiliais().then(setLotacoes) }, [usuario?.id])
   const [lista, setLista] = useState<Chamado[]>([])
   const [nomes, setNomes] = useState<Record<string, string>>({})
   const [filiais, setFiliais] = useState<Filial[]>([])
@@ -118,6 +120,8 @@ export default function Chamados() {
       </header>
 
       {equipe && <PainelTI />}
+      {!equipe && !novo && <MinhaLoja lojas={filiais.filter((f) => lotacoes.includes(f.id))} setores={setores} abrir={(e) => { setEquipNovo(e); setNovo(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
+      {!equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Últimos chamados</h2>}
       {equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Chamados</h2>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -131,7 +135,7 @@ export default function Chamados() {
         <button className="botao" type="button" onClick={() => { setNovo(!novo); setEquipNovo(null) }}>{novo ? 'Fechar' : '+ Abrir chamado'}</button>
       </div>
 
-      {novo && <NovoChamado filiais={filiais} setores={setores} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} />}
+      {novo && <NovoChamado filiais={filiais} setores={setores} equipe={equipe} lotacoes={filiais.filter((f) => lotacoes.includes(f.id))} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} />}
 
       <div className="tabela-box">
         <table>
@@ -178,16 +182,24 @@ export default function Chamados() {
   )
 }
 
-function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: { filiais: Filial[]; setores: Setor[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
+function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipInicial, onCriado }: { filiais: Filial[]; setores: Setor[]; equipe: boolean; lotacoes: Filial[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
+  // quem não é da TI confirma a filial em que está e vê os equipamentos dela
+  const [loja, setLoja] = useState<string>(equipe ? 'todas' : equipInicial?.filial_id ? String(equipInicial.filial_id) : equipInicial ? 'todas' : '')
+  const [trocarLoja, setTrocarLoja] = useState(false)
+  const [filial, setFilial] = useState<string>('')
   const [setor, setSetor] = useState('')
   const [equipamento, setEquipamento] = useState<EquipResumo | null>(equipInicial)
   const [disponiveis, setDisponiveis] = useState<EquipResumo[]>([])
   const [procura, setProcura] = useState('')
   useEffect(() => { setEquipamento(equipInicial) }, [equipInicial])
   useEffect(() => {
-    supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo, filial_id, setor_id').neq('situacao', 'baixado').order('plaqueta')
-      .then(({ data }) => setDisponiveis((data as EquipResumo[]) ?? []))
-  }, [])
+    if (!loja) return
+    const q = loja === 'todas'
+      ? supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo, filial_id, setor_id').neq('situacao', 'baixado').order('plaqueta')
+      : supabase.rpc('equipamentos_da_filial', { p_filial: Number(loja) })
+    q.then(({ data }) => setDisponiveis((data as EquipResumo[]) ?? []))
+    if (loja !== 'todas') setFilial(loja)
+  }, [loja])
   const nomeFilial = (id?: number) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : '' }
   const nomeSetor = (id?: number | null) => setores.find((x) => x.id === id)?.nome ?? ''
   const t = procura.trim().toLowerCase()
@@ -195,7 +207,6 @@ function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: 
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState('computador')
   const [prioridade, setPrioridade] = useState('media')
-  const [filial, setFilial] = useState<string>('')
   const [descricao, setDescricao] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -220,6 +231,30 @@ function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: 
   return (
     <form className="cartao form" onSubmit={enviar} noValidate>
       <h3>Novo chamado</h3>
+      {!loja && (
+        <div className="linha-tom tom-espera" style={{ display: 'grid', gap: 10 }}>
+          {lotacoes.length === 1 && !trocarLoja ? (
+            <>
+              <strong style={{ fontSize: 17 }}>Você está na loja {lotacoes[0].codigo} · {lotacoes[0].nome}?</strong>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="botao" onClick={() => setLoja(String(lotacoes[0].id))}>Sim, estou aqui</button>
+                <button type="button" className="botao-sec" onClick={() => setTrocarLoja(true)}>Não, estou em outra</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <strong style={{ fontSize: 17 }}>Em qual loja você está?</strong>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {(trocarLoja ? filiais : lotacoes).map((f) => <button key={f.id} type="button" className="botao-sec" onClick={() => setLoja(String(f.id))}>{f.codigo} · {f.nome}</button>)}
+                {!trocarLoja && lotacoes.length === 0 && <button type="button" className="botao-sec" onClick={() => setTrocarLoja(true)}>Escolher a loja</button>}
+              </div>
+              {trocarLoja && <span className="kpi-nota">Se você não está lotado nessa loja, só aparecem os equipamentos liberados para você.</span>}
+            </>
+          )}
+        </div>
+      )}
+      {loja && loja !== 'todas' && !equipamento && <span className="kpi-nota">Loja: <strong>{nomeFilial(Number(loja))}</strong> · <button type="button" className="link" style={{ background: 'none', border: 0, color: 'var(--acento)', cursor: 'pointer', font: 'inherit', padding: 0 }} onClick={() => { setLoja(''); setTrocarLoja(false); setEquipamento(null) }}>trocar</button></span>}
+      {loja && (<>
       {equipamento ? (
         <div className="linha-tom tom-ok">
           <span style={{ fontSize: 22 }}>🏷️</span>
@@ -232,7 +267,7 @@ function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: 
           <input placeholder="Plaqueta, modelo ou setor…" value={procura} onChange={(e) => setProcura(e.target.value)}
             style={{ height: 44, padding: '0 12px', borderRadius: 8, border: '1px solid var(--borda-2)', background: 'var(--cartao)', color: 'var(--texto)', font: 'inherit', fontSize: 16 }} />
           {disponiveis.length === 0 ? (
-            <span className="kpi-nota">Você ainda não tem equipamentos liberados. Peça ao TI para cadastrar os equipamentos do seu setor, ou escolha a categoria "Sistema" ou "Acesso / senha" se não for de um equipamento.</span>
+            <span className="kpi-nota">Nenhum equipamento cadastrado {loja !== 'todas' ? 'nesta loja' : 'para você'}. Peça ao TI para cadastrar os equipamentos do seu setor, ou escolha a categoria "Sistema" ou "Acesso / senha" se não for de um equipamento.</span>
           ) : (
             <div style={{ display: 'grid', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
               {achados.map((e) => (
@@ -262,7 +297,7 @@ function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: 
             {Object.entries(PRIORIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
-        {!equipamento && (
+        {!equipamento && loja === 'todas' && (
           <div className="campo">
             <label htmlFor="ch-filial">Filial</label>
             <select id="ch-filial" value={filial} onChange={(e) => setFilial(e.target.value)}>
@@ -287,6 +322,7 @@ function NovoChamado({ filiais, setores, equipamento: equipInicial, onCriado }: 
       </div>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div><button className="botao" type="submit" disabled={enviando}>{enviando ? 'Enviando…' : 'Abrir chamado'}</button></div>
+      </>)}
     </form>
   )
 }
@@ -409,6 +445,39 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
           <div><button className="botao" type="submit">Enviar</button></div>
         </form>
+      )}
+    </section>
+  )
+}
+
+// Para quem não é da TI: equipamentos da loja em que está lotado, cada um com "Abrir chamado"
+function MinhaLoja({ lojas, setores, abrir }: { lojas: Filial[]; setores: Setor[]; abrir: (e: EquipResumo) => void }) {
+  const [loja, setLoja] = useState<number | null>(null)
+  const [equips, setEquips] = useState<EquipResumo[]>([])
+  useEffect(() => { if (lojas.length && !loja) setLoja(lojas[0].id) }, [lojas])
+  useEffect(() => { if (loja) supabase.rpc('equipamentos_da_filial', { p_filial: loja }).then(({ data }) => setEquips((data as EquipResumo[]) ?? [])) }, [loja])
+  if (!lojas.length) return null
+  const nomeSetor = (id?: number | null) => setores.find((x) => x.id === id)?.nome ?? 'Sem setor'
+  return (
+    <section className="cartao" style={{ gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <h3 style={{ margin: 0 }}>🏪 Equipamentos da loja</h3>
+        {lojas.length > 1 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {lojas.map((f) => <button key={f.id} type="button" className={`nivel-btn${loja === f.id ? ' ativo' : ''}`} onClick={() => setLoja(f.id)}>{f.codigo} · {f.nome}</button>)}
+          </div>
+        )}
+      </div>
+      {lojas.length === 1 && <span className="kpi-nota">{lojas[0].codigo} · {lojas[0].nome}</span>}
+      {equips.length === 0 ? <span className="kpi-nota">Nenhum equipamento cadastrado nesta loja ainda.</span> : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+          {equips.map((e) => (
+            <li key={e.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+              <span style={{ minWidth: 0 }}><strong>{e.plaqueta}</strong> · {[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo}<br /><span className="kpi-nota">{nomeSetor(e.setor_id)}</span></span>
+              <button type="button" className="botao-sec" style={{ flex: '0 0 auto' }} onClick={() => abrir(e)}>🛠️ Chamado</button>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

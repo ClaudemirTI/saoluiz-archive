@@ -496,3 +496,16 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .campo input, .campo select, .campo textarea { width: 100%; box-sizing: border-box; max-width: 100%; }
   .form { gap: 12px; }
 }
+
+/* Relatórios da TI */
+.tabela-relatorio { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tabela-relatorio th, .tabela-relatorio td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.tabela-relatorio th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2); }
+@media print {
+  .relatorio-print, .relatorio-print * { visibility: visible; }
+  .relatorio-print { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .relatorio-print .kpi-nota, .relatorio-print th { color: #333 !important; }
+  .tabela-relatorio { font-size: 9pt; }
+  .tabela-relatorio th, .tabela-relatorio td { border-bottom: 0.2mm solid #999; padding: 1.2mm 1.5mm; }
+  .tabela-relatorio tr { break-inside: avoid; }
+}

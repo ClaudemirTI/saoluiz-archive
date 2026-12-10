@@ -16,6 +16,13 @@ const json = (body: unknown, status = 200) =>
   });
 
 const ERRO = { erro: "CPF ou senha incorretos, ou cadastro ainda não aprovado." };
+const LIMITE = 5; // erros seguidos
+const JANELA_MIN = 15; // minutos de bloqueio
+
+async function hashCpf(cpf: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`saoluiz:${cpf}`));
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -37,8 +44,20 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  // limite de tentativas por CPF (vale também para CPF que não existe, para não revelar nada)
+  const h = await hashCpf(cpf);
+  const desde = new Date(Date.now() - JANELA_MIN * 60_000).toISOString();
+  const { count } = await admin.from("login_tentativas").select("id", { count: "exact", head: true }).eq("cpf_hash", h).gte("em", desde);
+  if ((count ?? 0) >= LIMITE) {
+    return json({ erro: `Muitas tentativas erradas. Aguarde ${JANELA_MIN} minutos e tente de novo, ou peça ao master um link de senha.`, bloqueado: true }, 429);
+  }
+  const falhou = async () => {
+    await admin.from("login_tentativas").insert({ cpf_hash: h });
+    return json(ERRO, 401);
+  };
+
   const { data: email, error } = await admin.rpc("email_por_cpf", { p_cpf: cpf });
-  if (error || !email) return json(ERRO, 401);
+  if (error || !email) return await falhou();
 
   const publico = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -47,7 +66,8 @@ Deno.serve(async (req: Request) => {
     email: email as string,
     password: senha,
   });
-  if (erroLogin || !data.session) return json(ERRO, 401);
+  if (erroLogin || !data.session) return await falhou();
+  await admin.from("login_tentativas").delete().eq("cpf_hash", h);
 
   await admin.from("atividades").insert({
     usuario_id: data.user.id,
