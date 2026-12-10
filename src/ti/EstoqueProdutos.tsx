@@ -3,6 +3,7 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { lerNFe, type NotaLida } from '../hort/nfe'
 import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
+import { BotaoLerCodigo } from './LeitorCodigo'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
 export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
@@ -65,7 +66,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const [mov, setMov] = useState<ProdutoTI | null>(null)
   const [hist, setHist] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
-  const lista = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
+  const lista = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie, p.ean].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [grande, setGrande] = useState('')
   useEffect(() => { linksFotos(produtos.map((p) => p.foto_path).filter(Boolean) as string[]).then(setUrls) }, [produtos])
@@ -85,7 +86,12 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
 
       {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
       {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map((p) => p.nome).join(', ')}</div>}
-      <div className="campo" style={{ maxWidth: 360 }}><label htmlFor="pt-busca">Buscar produto</label><input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse" /></div>
+      <div className="campo" style={{ maxWidth: 420 }}><label htmlFor="pt-busca">Buscar produto</label>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse ou código de barras" style={{ flex: 1, minWidth: 0 }} />
+          <BotaoLerCodigo texto="📷" onLido={setBusca} />
+        </div>
+      </div>
       {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
           {lista.map((p) => (
@@ -158,7 +164,12 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
       <div className="form-linha">
         <div className="campo curto"><label htmlFor="fp-un">Unidade</label><select id="fp-un" value={f.unidade} onChange={(e) => setF({ ...f, unidade: e.target.value })}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="fp-min">Estoque mínimo</label><input id="fp-min" inputMode="decimal" value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value })} /></div>
-        <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label><input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} /></div>
+        <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
+            <BotaoLerCodigo texto="📷" onLido={(c) => setF((x) => ({ ...x, ean: c }))} />
+          </div>
+        </div>
       </div>
       <div className="campo"><label htmlFor="fp-obs">Observação</label><textarea id="fp-obs" rows={2} value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} placeholder="Ex.: compatível com a impressora do RH" /></div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
