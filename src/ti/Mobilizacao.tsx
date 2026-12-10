@@ -134,7 +134,7 @@ export function EstoqueTIResumo() {
   }, [])
   const res = r.filter((x) => x.situacao === 'reserva')
   const porTipo = Object.entries(res.reduce<Record<string, number>>((a, x) => { a[x.tipo] = (a[x.tipo] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1])
-  const NOMES: Record<string, string> = { computador: 'Computador', notebook: 'Notebook', monitor: 'Monitor', impressora: 'Impressora', impressora_etiqueta: 'Impr. etiqueta', pdv: 'PDV', balanca: 'Balança', coletor: 'Coletor', celular: 'Celular', tablet: 'Tablet', camera: 'Câmera', dvr: 'DVR', roteador: 'Roteador', switch: 'Switch', nobreak: 'Nobreak', servidor: 'Servidor', leitor: 'Leitor', outro: 'Outro' }
+  const NOMES: Record<string, string> = { computador: 'Computador', notebook: 'Notebook', monitor: 'Monitor', impressora: 'Impressora', impressora_etiqueta: 'Impr. etiqueta', pdv: 'PDV', balanca: 'Balança', coletor: 'Coletor', celular: 'Celular', tablet: 'Tablet', camera: 'Câmera', dvr: 'DVR', roteador: 'Roteador', switch: 'Switch', nobreak: 'Nobreak', servidor: 'Servidor', leitor: 'Leitor', relogio_ponto: 'Relógio ponto', outro: 'Outro' }
   return (
     <Link to="/area/patrimonio?aba=estoque" className="cartao cartao-link" style={{ color: 'inherit' }}>
       <div><h3>📦 Estoque TI</h3><p>{res.length} reserva(s) disponível(is) · {r.filter((x) => x.situacao === 'mobilizado').length} mobilizada(s) · {r.filter((x) => x.situacao === 'manutencao').length} em conserto</p></div>

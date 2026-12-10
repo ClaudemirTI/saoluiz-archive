@@ -35,7 +35,7 @@ export const TIPOS: Record<string, { nome: string; icone: string }> = {
   celular: { nome: 'Celular', icone: '📱' }, tablet: { nome: 'Tablet', icone: '📱' }, camera: { nome: 'Câmera', icone: '📷' },
   dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' },
   nobreak: { nome: 'Nobreak', icone: '🔋' }, servidor: { nome: 'Servidor', icone: '🗄️' }, leitor: { nome: 'Leitor de código', icone: '🔦' },
-  outro: { nome: 'Outro', icone: '📦' },
+  relogio_ponto: { nome: 'Relógio ponto', icone: '⏰' }, outro: { nome: 'Outro', icone: '📦' },
 }
 const SITUACAO: Record<string, { nome: string; tom: string }> = {
   em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva', tom: '' }, manutencao: { nome: 'Em manutenção', tom: 'tom-espera' }, baixado: { nome: 'Baixado', tom: 'tom-recusa' }, mobilizado: { nome: 'Mobilizado', tom: 'tom-espera' },
@@ -384,7 +384,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
 
       {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
       <div className="cartao"><GaleriaFotos equipamento={e.id} podeEnviar={gerenciar} /></div>
-      {['computador', 'notebook', 'pdv', 'servidor', 'tablet', 'celular', 'outro', 'impressora', 'balanca', 'coletor', 'dvr'].includes(e.tipo) && <PecasFicha equipamento={e.id} gerenciar={gerenciar} />}
+      {['computador', 'notebook', 'pdv', 'servidor', 'tablet', 'celular', 'outro', 'impressora', 'balanca', 'coletor', 'dvr', 'relogio_ponto'].includes(e.tipo) && <PecasFicha equipamento={e.id} gerenciar={gerenciar} />}
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
@@ -552,7 +552,7 @@ const TIPO_ALIAS: [RegExp, string][] = [
   [/note|laptop/, 'notebook'], [/monit/, 'monitor'], [/etiq|zebra|argox/, 'impressora_etiqueta'], [/impress|printer|multifunc/, 'impressora'],
   [/pdv|caixa|check/, 'pdv'], [/balan/, 'balanca'], [/colet/, 'coletor'], [/celul|smartph/, 'celular'], [/tablet/, 'tablet'], [/camer|cftv/, 'camera'],
   [/dvr|nvr/, 'dvr'], [/rotead|wifi|wi-fi|access/, 'roteador'], [/switch/, 'switch'], [/nobreak|ups/, 'nobreak'], [/servid/, 'servidor'],
-  [/leitor|scanner/, 'leitor'], [/comput|desktop|cpu|pc\b/, 'computador'],
+  [/rel[oó]gio|ponto|rep\b|henry|control ?id/, 'relogio_ponto'], [/leitor|scanner/, 'leitor'], [/comput|desktop|cpu|pc\b/, 'computador'],
 ]
 interface LinhaImp { n: number; dados: Record<string, unknown> | null; erros: string[]; plaqueta: string; resumo: string }
 

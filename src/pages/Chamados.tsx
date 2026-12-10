@@ -35,7 +35,7 @@ interface Filial { id: number; codigo: string; nome: string; cidade: string }
 
 const CATEGORIAS: Record<string, string> = {
   computador: 'Computador', impressora: 'Impressora', sistema: 'Sistema', internet: 'Internet / rede',
-  coletor: 'Coletor', acesso: 'Acesso / senha', outro: 'Outro',
+  coletor: 'Coletor', relogio_ponto: 'Relógio ponto', acesso: 'Acesso / senha', outro: 'Outro',
 }
 const PRIORIDADES: Record<string, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' }
 const STATUS: Record<string, string> = {
