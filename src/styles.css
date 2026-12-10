@@ -509,3 +509,11 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .tabela-relatorio th, .tabela-relatorio td { border-bottom: 0.2mm solid #999; padding: 1.2mm 1.5mm; }
   .tabela-relatorio tr { break-inside: avoid; }
 }
+
+/* Mostrar só no celular / só em tela grande */
+.so-celular { display: none; }
+@media (max-width: 700px) {
+  .so-celular { display: grid; }
+  .so-tela-grande { display: none !important; }
+}
+#detalhe-chamado, #acao-lista { scroll-margin-top: 84px; }

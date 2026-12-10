@@ -60,6 +60,7 @@ export default function Chamados() {
   const [carregando, setCarregando] = useState(true)
   const [novo, setNovo] = useState(false)
   const [aberto, setAberto] = useState<number | null>(null)
+  useEffect(() => { if (aberto && window.innerWidth < 700) setTimeout(() => document.getElementById('detalhe-chamado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }, [aberto])
   const [busca, setBusca] = useSearchParams()
   const [equips, setEquips] = useState<Record<number, EquipResumo>>({})
   const [setores, setSetores] = useState<Setor[]>([])
@@ -146,7 +147,7 @@ export default function Chamados() {
 
       {novo && <NovoChamado filiais={filiais} setores={setores} equipe={equipe} lotacoes={filiais.filter((f) => lotacoes.includes(f.id))} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} />}
 
-      <div className="tabela-box">
+      <div className="tabela-box so-tela-grande">
         <table>
           <thead>
             <tr><th>#</th><th>Assunto</th><th>Categoria</th><th>Prioridade</th><th>Situação</th>{equipe && <th>Quem abriu</th>}<th>Responsável</th><th>Atualizado</th></tr>
@@ -173,6 +174,29 @@ export default function Chamados() {
         </table>
       </div>
 
+      {/* celular: chamados em cartões */}
+      <ul className="so-celular" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 8 }}>
+        {!carregando && visiveis.length === 0 && <li className="kpi-nota">Nenhum chamado aqui.</li>}
+        {visiveis.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => setAberto(aberto === c.id ? null : c.id)} className={`cartao linha-tom ${c.aprovacao === 'pendente' ? 'tom-espera' : c.status === 'resolvido' ? 'tom-ok' : ''}`}
+              style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', gap: 6, display: 'grid', justifyItems: 'stretch', alignItems: 'start', outline: aberto === c.id ? '2px solid var(--acento)' : undefined }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', textAlign: 'left' }}>
+                <strong>#{c.id} · {c.titulo}</strong>
+                <span className={`etiqueta prio-${c.prioridade}`} style={{ flex: '0 0 auto' }}>{PRIORIDADES[c.prioridade]}</span>
+              </span>
+              {c.equipamento_id && equips[c.equipamento_id] && <span className="kpi-nota" style={{ textAlign: 'left' }}>🏷️ {nomeEquip(equips[c.equipamento_id])}</span>}
+              <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start' }}>
+                <span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span>
+                {c.aprovacao === 'pendente' && <span className="kpi-nota">⏳ aguardando aprovação</span>}
+                <span className="kpi-nota">{CATEGORIAS[c.categoria]} · {quando(c.atualizado_em)}{equipe ? ` · ${nome(c.solicitante_id)}` : ''}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div id="detalhe-chamado" />
       {aberto && lista.find((c) => c.id === aberto) && (
         <Detalhe
           chamado={lista.find((c) => c.id === aberto)!}
