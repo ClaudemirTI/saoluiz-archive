@@ -19,6 +19,7 @@ interface Filial { id: number; codigo: string; nome: string }
 interface Setor { id: number; nome: string; ativo: boolean }
 interface Equip {
   id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; numero_serie: string | null; descricao: string | null
+  ip: string | null; mac: string | null
   filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
@@ -144,7 +145,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const ehTI = (e: Equip) => e.situacao === 'reserva' || (!!tiSetor && e.setor_id === tiSetor)
   const verTI = filial === 'ti'
   const lista = equips.filter((e) =>
-    (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao].some((v) => v && semAcento(v).includes(t)))
+    (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao, e.ip, e.mac].some((v) => v && semAcento(v).includes(t)))
     && (verTI ? ehTI(e) : !ehTI(e) && (!filial || e.filial_id === Number(filial)))
     && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
     && (situacao === 'todos' || (verTI ? e.situacao !== 'baixado' : situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
@@ -243,10 +244,10 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 }
 
 // ---------- Cadastro / edição ----------
-type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
+type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'ip' | 'mac' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
 function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; filialPadrao?: number; fechar: () => void; salvo: (plaqueta: string) => void }) {
   const ini: FormDados = {
-    plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '',
+    plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '', ip: atual?.ip ?? '', mac: atual?.mac ?? '',
     descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : filialPadrao ? String(filialPadrao) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
     compra_data: atual?.compra_data ?? '', compra_valor: atual?.compra_valor != null ? String(atual.compra_valor).replace('.', ',') : '', compra_nota: atual?.compra_nota ?? '',
     fornecedor: atual?.fornecedor ?? '', garantia_ate: atual?.garantia_ate ?? '', observacao: atual?.observacao ?? '',
@@ -278,8 +279,13 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
     if (!f.filial_id) { setErro('Escolha a filial.'); return }
     const valor = f.compra_valor ? numeroBR(f.compra_valor) : null
     if (valor != null && Number.isNaN(valor)) { setErro('Valor de compra inválido.'); return }
+    const ip = f.ip.trim()
+    if (ip && !/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) { setErro('IP inválido. Ex.: 192.168.0.25'); return }
+    const macLimpo = f.mac.replace(/[^0-9a-fA-F]/g, '').toUpperCase()
+    if (f.mac.trim() && macLimpo.length !== 12) { setErro('MAC inválido. Ex.: 00:1A:2B:3C:4D:5E'); return }
+    const mac = macLimpo ? macLimpo.match(/.{2}/g)!.join(':') : null
     const dados = {
-      plaqueta, tipo: f.tipo, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.numero_serie.trim() || null,
+      plaqueta, tipo: f.tipo, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.numero_serie.trim() || null, ip: ip || null, mac,
       descricao: f.descricao.trim() || null, responsavel: f.responsavel.trim() || null, compra_data: f.compra_data || null, compra_valor: valor,
       compra_nota: f.compra_nota.trim() || null, fornecedor: f.fornecedor.trim() || null, garantia_ate: f.garantia_ate || null, observacao: f.observacao.trim() || null,
       ...(atual ? {} : { filial_id: Number(f.filial_id), setor_id: f.setor_id ? Number(f.setor_id) : null }),
@@ -316,6 +322,10 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
         {campo('marca', 'Marca', {}, true)}
         {campo('modelo', 'Modelo')}
         {campo('numero_serie', 'Nº de série')}
+      </div>
+      <div className="form-linha">
+        {campo('ip', 'IP (opcional)', { placeholder: 'Ex.: 192.168.0.25', inputMode: 'decimal' }, true)}
+        {campo('mac', 'MAC (opcional)', { placeholder: 'Ex.: 00:1A:2B:3C:4D:5E' }, true)}
       </div>
       {!atual && (
         <div className="form-linha">
@@ -408,6 +418,8 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
           <span><strong>Local:</strong> {local(e.filial_id, e.setor_id)}</span>
           <span><strong>Tipo:</strong> {TIPOS[e.tipo]?.nome}</span>
           {e.numero_serie && <span><strong>Série:</strong> {e.numero_serie}</span>}
+          {e.ip && <span><strong>IP:</strong> {e.ip}</span>}
+          {e.mac && <span><strong>MAC:</strong> {e.mac}</span>}
           {e.responsavel && <span><strong>Responsável:</strong> {e.responsavel}</span>}
           {e.descricao && <span><strong>Descrição:</strong> {e.descricao}</span>}
           {e.observacao && <span className="kpi-nota">{e.observacao}</span>}
