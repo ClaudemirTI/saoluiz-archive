@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase, NOME_NIVEL } from '../supabase'
 import { useAuth } from '../auth'
 import { AREAS } from '../areas'
@@ -84,6 +84,7 @@ export default function EstoqueHort() {
         <h1>Estoque <em>HORT</em></h1>
       </header>
       {navVer}
+      {nivel('entrada_nf') !== 'sem_acesso' && <div><Link to="/area/entrada_nf?de=loja" className="botao-sec" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, textDecoration: 'none' }}>📄 Entrada de NF</Link></div>}
 
       <section className="grade" aria-label="Total da rede" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
         <div className="cartao"><span className="kpi-rotulo">Estoque total</span><span className="kpi-valor">{kg(totalKg)}</span><span className="kpi-nota">{filiais.length} filiais com HORT</span></div>

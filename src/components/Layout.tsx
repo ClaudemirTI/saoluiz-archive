@@ -62,12 +62,13 @@ export default function Layout() {
                     <Icone d={a.icone} />{a.nome}
                     {!a.pronta && <span className="selo">em breve</span>}
                   </NavLink>
-                  {visiveis.filter((f) => f.pais?.includes(a.id)).map((f) => (
+                  {/* sub-aplicações só aparecem com a área aberta (ex.: Loja → Estoque HORT, Entrada de NF) */}
+                  {visiveis.filter((f) => f.pais?.includes(a.id)).some((f) => local.pathname === `/area/${f.id}`) || local.pathname === `/area/${a.id}` ? visiveis.filter((f) => f.pais?.includes(a.id)).map((f) => (
                     <NavLink key={f.id} to={`/area/${f.id}?de=${a.id}`} className={({ isActive }) => `menu-sub${isActive ? ' ativo' : ''}`}>
                       <span className="menu-sub-ponto" aria-hidden="true" />{f.nome}
                       {!f.pronta && <span className="selo">em breve</span>}
                     </NavLink>
-                  ))}
+                  )) : null}
                 </div>
               ))}
             </div>
