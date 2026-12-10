@@ -1,0 +1,183 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { supabase } from '../supabase'
+import { useAuth } from '../auth'
+
+// O que tem dentro do equipamento (memória, SSD, processador…) e troca de peças
+export interface Peca {
+  id: number; equipamento_id: number; tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null
+  descricao: string | null; numero_serie: string | null; instalado_em: string; instalado_chamado_id: number | null
+  removido_em: string | null; removido_chamado_id: number | null; removido_motivo: string | null
+}
+export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: boolean }> = {
+  memoria: { nome: 'Memória', icone: '🧠', gb: true }, armazenamento: { nome: 'Armazenamento (SSD/HD)', icone: '💾', gb: true },
+  processador: { nome: 'Processador', icone: '⚙️' }, fonte: { nome: 'Fonte', icone: '🔌' }, placa_mae: { nome: 'Placa-mãe', icone: '🖥️' },
+  rede: { nome: 'Rede / Wi-Fi', icone: '📶' }, outro: { nome: 'Outro', icone: '🧩' },
+}
+const gb = (n: number) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
+export const nomePeca = (p: Pick<Peca, 'marca' | 'modelo' | 'capacidade_gb' | 'descricao'>) =>
+  [p.marca, p.modelo, p.capacidade_gb != null ? gb(p.capacidade_gb) : null, p.descricao].filter(Boolean).join(' ') || 'sem descrição'
+
+// Resumo didático: agrupa por tipo e junta peças iguais (2 × PCYes DDR4 8 GB = 16 GB)
+export function ResumoPecas({ pecas }: { pecas: Pick<Peca, 'tipo' | 'marca' | 'modelo' | 'capacidade_gb' | 'descricao'>[] }) {
+  const tipos = Object.keys(TIPOS_PECA).filter((t) => pecas.some((p) => p.tipo === t))
+  if (!tipos.length) return <span className="kpi-nota">Nenhuma peça cadastrada.</span>
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {tipos.map((t) => {
+        const doTipo = pecas.filter((p) => p.tipo === t)
+        const grupos = Object.entries(doTipo.reduce<Record<string, number>>((a, p) => { const k = nomePeca(p); a[k] = (a[k] ?? 0) + 1; return a }, {}))
+        const total = doTipo.reduce((s, p) => s + Number(p.capacidade_gb ?? 0), 0)
+        return (
+          <div key={t} className="linha-tom" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+            <span style={{ fontSize: 24 }} aria-hidden="true">{TIPOS_PECA[t].icone}</span>
+            <span style={{ display: 'grid', gap: 2 }}>
+              <strong>{TIPOS_PECA[t].nome}{TIPOS_PECA[t].gb && total > 0 && doTipo.length > 1 ? ` · total ${gb(total)}` : ''}</strong>
+              {grupos.map(([nome, n]) => <span key={nome}>{n > 1 ? `${n} × ` : ''}{nome}</span>)}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function useCompatPecas(equipamento: number) {
+  const [pecas, setPecas] = useState<Peca[]>([])
+  async function carregar() {
+    const { data } = await supabase.from('ti_componentes').select('*').eq('equipamento_id', equipamento).order('instalado_em', { ascending: false })
+    setPecas((data as Peca[]) ?? [])
+  }
+  useEffect(() => { carregar() }, [equipamento])
+  return { pecas, recarregarPecas: carregar }
+}
+
+// Ficha do equipamento: o que tem nele + adicionar/remover + histórico de peças
+export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; gerenciar: boolean }) {
+  const { simulando } = useAuth()
+  const { pecas, recarregarPecas } = useCompatPecas(equipamento)
+  const [novo, setNovo] = useState(false)
+  const [hist, setHist] = useState(false)
+  const ativas = pecas.filter((p) => !p.removido_em)
+  const removidas = pecas.filter((p) => p.removido_em)
+
+  async function remover(p: Peca) {
+    if (simulando) return
+    const motivo = window.prompt(`Remover ${TIPOS_PECA[p.tipo]?.nome}: ${nomePeca(p)}?\nMotivo:`)
+    if (motivo == null) return
+    const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: p.id, p_entra: null, p_chamado: null, p_motivo: motivo })
+    if (error) { window.alert('Não foi possível remover.'); return }
+    recarregarPecas()
+  }
+
+  return (
+    <div className="cartao" style={{ gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <h3 style={{ margin: 0 }}>🧩 O que tem nele</h3>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {gerenciar && !novo && <button type="button" className="botao-sec" onClick={() => setNovo(true)}>+ Adicionar peça</button>}
+          {removidas.length > 0 && <button type="button" className="botao-sec" onClick={() => setHist(!hist)}>{hist ? 'Fechar histórico' : `Histórico de peças (${removidas.length})`}</button>}
+        </div>
+      </div>
+      {novo && <FormPeca fechar={() => setNovo(false)} salvar={async (dados, qtd) => {
+        const { error } = await supabase.from('ti_componentes').insert(Array.from({ length: qtd }, () => ({ ...dados, equipamento_id: equipamento })))
+        if (error) return 'Não foi possível salvar.'
+        setNovo(false); recarregarPecas(); return ''
+      }} />}
+      <ResumoPecas pecas={ativas} />
+      {gerenciar && ativas.length > 0 && (
+        <details>
+          <summary className="kpi-nota" style={{ cursor: 'pointer' }}>Ver peça por peça (nº de série, remover)</summary>
+          <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'grid', gap: 6 }}>
+            {ativas.map((p) => (
+              <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)}{p.numero_serie ? ` · série ${p.numero_serie}` : ''} <span className="kpi-nota">· desde {new Date(p.instalado_em).toLocaleDateString('pt-BR')}{p.instalado_chamado_id ? ` (chamado #${p.instalado_chamado_id})` : ''}</span>{' '}
+                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => remover(p)}>Remover</button></li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {hist && (
+        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 14 }}>
+          {removidas.map((p) => (
+            <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)} · de {new Date(p.instalado_em).toLocaleDateString('pt-BR')} até {new Date(p.removido_em!).toLocaleDateString('pt-BR')}{p.removido_chamado_id ? ` · chamado #${p.removido_chamado_id}` : ''}{p.removido_motivo ? ` · ${p.removido_motivo}` : ''}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+type DadosPeca = { tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null; descricao: string | null; numero_serie: string | null; produto_id?: number | null }
+
+function FormPeca({ fechar, salvar, tipoInicial, comQtd = true, produtos }: {
+  fechar: () => void; salvar: (d: DadosPeca, qtd: number) => Promise<string>; tipoInicial?: string; comQtd?: boolean
+  produtos?: { id: number; nome: string; marca: string | null; modelo: string | null; quantidade: number }[]
+}) {
+  const { simulando } = useAuth()
+  const [f, setF] = useState({ tipo: tipoInicial ?? 'memoria', marca: '', modelo: '', cap: '', descricao: '', serie: '', qtd: '1', produto: '' })
+  const [erro, setErro] = useState('')
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (!f.marca.trim() && !f.modelo.trim() && !f.descricao.trim()) { setErro('Preencha pelo menos a marca, o modelo ou a descrição.'); return }
+    const r = await salvar({ tipo: f.tipo, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, capacidade_gb: f.cap ? Number(f.cap.replace(',', '.')) : null, descricao: f.descricao.trim() || null, numero_serie: f.serie.trim() || null, produto_id: f.produto ? Number(f.produto) : null }, Math.max(1, Math.min(16, Number(f.qtd) || 1)))
+    if (r) setErro(r)
+  }
+  return (
+    <form className="form" onSubmit={enviar} noValidate style={{ display: 'grid', gap: 10 }}>
+      {produtos && (
+        <div className="campo"><label htmlFor="pc-prod">Peça nova vem do Estoque TI? (dá baixa de 1)</label>
+          <select id="pc-prod" value={f.produto} onChange={(e) => { const p = produtos.find((x) => String(x.id) === e.target.value); setF({ ...f, produto: e.target.value, marca: p?.marca ?? f.marca, modelo: p?.modelo ?? f.modelo, descricao: p && !p.marca && !p.modelo ? p.nome : f.descricao }) }}>
+            <option value="">Não, peça de fora do estoque</option>
+            {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} (tem {Number(p.quantidade).toLocaleString('pt-BR')})</option>)}
+          </select></div>
+      )}
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="pc-tipo">Tipo de peça</label><select id="pc-tipo" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{Object.entries(TIPOS_PECA).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}</select></div>
+        {comQtd && <div className="campo curto"><label htmlFor="pc-qtd">Quantidade</label><input id="pc-qtd" inputMode="numeric" value={f.qtd} onChange={(e) => setF({ ...f, qtd: e.target.value })} /></div>}
+      </div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="pc-marca">Marca</label><input id="pc-marca" value={f.marca} onChange={(e) => setF({ ...f, marca: e.target.value })} placeholder="Ex.: PCYes" /></div>
+        <div className="campo"><label htmlFor="pc-mod">Modelo</label><input id="pc-mod" value={f.modelo} onChange={(e) => setF({ ...f, modelo: e.target.value })} placeholder="Ex.: DDR4 2666" /></div>
+        {TIPOS_PECA[f.tipo]?.gb && <div className="campo curto"><label htmlFor="pc-cap">Capacidade (GB)</label><input id="pc-cap" inputMode="decimal" value={f.cap} onChange={(e) => setF({ ...f, cap: e.target.value })} placeholder="8" /></div>}
+      </div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor="pc-desc">Descrição (opcional)</label><input id="pc-desc" value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} placeholder="Ex.: Intel Core i3 10ª" /></div>
+        <div className="campo"><label htmlFor="pc-serie">Nº de série (opcional)</label><input id="pc-serie" value={f.serie} onChange={(e) => setF({ ...f, serie: e.target.value })} /></div>
+      </div>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+// No chamado: trocar peça (uma sai, outra entra), atualiza a ficha do equipamento
+export function TrocarPeca({ equipamento, chamado }: { equipamento: number; chamado: number }) {
+  const { pecas, recarregarPecas } = useCompatPecas(equipamento)
+  const [abrir, setAbrir] = useState(false)
+  const [sai, setSai] = useState('')
+  const [produtos, setProdutos] = useState<{ id: number; nome: string; marca: string | null; modelo: string | null; quantidade: number }[]>([])
+  const ativas = pecas.filter((p) => !p.removido_em)
+  const trocadas = pecas.filter((p) => p.instalado_chamado_id === chamado || p.removido_chamado_id === chamado)
+  useEffect(() => { if (abrir) supabase.from('ti_produtos').select('id, nome, marca, modelo, quantidade').eq('ativo', true).gt('quantidade', 0).order('nome').then(({ data }) => setProdutos((data as typeof produtos) ?? [])) }, [abrir])
+  const saindo = ativas.find((p) => String(p.id) === sai)
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {trocadas.length > 0 && <span className="kpi-nota">🔧 Peças neste chamado: {trocadas.map((p) => `${p.removido_chamado_id === chamado ? 'saiu' : 'entrou'} ${nomePeca(p)}`).join(' · ')}</span>}
+      {!abrir ? <button type="button" className="botao-sec" style={{ justifySelf: 'start' }} onClick={() => setAbrir(true)}>🔧 Trocar peça</button> : (
+        <div className="linha-tom" style={{ display: 'grid', gap: 10 }}>
+          <div className="campo"><label htmlFor={`sai-${chamado}`}>Qual peça sai?</label>
+            <select id={`sai-${chamado}`} value={sai} onChange={(e) => setSai(e.target.value)}>
+              <option value="">Nenhuma (só instalar uma nova)</option>
+              {ativas.map((p) => <option key={p.id} value={p.id}>{TIPOS_PECA[p.tipo]?.icone} {TIPOS_PECA[p.tipo]?.nome}: {nomePeca(p)}{p.numero_serie ? ` (${p.numero_serie})` : ''}</option>)}
+            </select></div>
+          <strong style={{ fontSize: 14 }}>Qual peça entra?</strong>
+          <FormPeca key={sai} tipoInicial={saindo?.tipo} comQtd={false} produtos={produtos} fechar={() => setAbrir(false)} salvar={async (d) => {
+            const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: sai ? Number(sai) : null, p_entra: d, p_chamado: chamado, p_motivo: 'Troca pelo chamado' })
+            if (error) return error.message.includes('insuficiente') ? 'Sem saldo desse produto no Estoque TI.' : 'Não foi possível trocar.'
+            setAbrir(false); setSai(''); recarregarPecas(); return ''
+          }} />
+        </div>
+      )}
+    </div>
+  )
+}

@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import Marca from '../components/Marca'
 import { TIPOS } from './Patrimonio'
 import { FotoAmpliada } from '../ti/Fotos'
+import { ResumoPecas } from '../ti/Componentes'
 
 // Ficha pública do equipamento (QR da etiqueta): consulta sem login; abrir chamado ou alterar pede login.
 interface Ficha {
@@ -14,6 +15,7 @@ interface Ficha {
   movimentacoes: { tipo: string; quando: string; motivo: string | null; situacao: string | null; de: string | null; para: string | null }[]
   chamados: { id: number; titulo: string; status: string; criado_em: string; tecnico: string | null }[]
   fotos: string[]
+  pecas?: { tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null; descricao: string | null }[]
 }
 const SITUACAO: Record<string, { nome: string; tom: string }> = {
   em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva (Estoque TI)', tom: '' }, manutencao: { nome: 'Em conserto', tom: 'tom-espera' },
@@ -75,6 +77,13 @@ export default function FichaPublica() {
               <dt className="kpi-nota">Garantia</dt><dd style={{ margin: 0 }}>{f.garantia_ate ? `${garantiaOk ? '✅ válida' : '⛔ vencida'} até ${f.garantia_ate.split('-').reverse().join('/')}` : '—'}</dd>
             </dl>
           </section>
+
+          {(f.pecas?.length ?? 0) > 0 && (
+            <section style={{ display: 'grid', gap: 8 }}>
+              <h2 className="grupo-titulo" style={{ margin: 0 }}>🧩 O que tem nele</h2>
+              <ResumoPecas pecas={f.pecas!} />
+            </section>
+          )}
 
           {f.fotos.length > 0 && (
             <section style={{ display: 'grid', gap: 8 }}>

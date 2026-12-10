@@ -4,6 +4,7 @@ import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
 import { GaleriaFotos } from '../ti/Fotos'
+import { TrocarPeca } from '../ti/Componentes'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import PainelTI from './PainelTI'
@@ -423,6 +424,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
       )}
       {!equipe && <span><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span></span>}
       <AtendimentoChamado chamado={c} equipe={equipe} onMudou={onMudou} />
+      {equipe && c.equipamento_id && !['resolvido', 'cancelado'].includes(c.status) && <TrocarPeca equipamento={c.equipamento_id} chamado={c.id} />}
       <ProdutosNoChamado chamado={c.id} filial={c.filial_id} equipe={equipe} encerrado={['resolvido', 'cancelado'].includes(c.status)} />
 
       <div className="conversa">

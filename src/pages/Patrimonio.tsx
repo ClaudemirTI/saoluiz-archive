@@ -10,6 +10,7 @@ import { CoberturaFicha } from '../ti/Mobilizacao'
 import { Tecnicos, useTecnicos, nomeTecnico } from '../ti/Tecnicos'
 import { ProdutosTI } from '../ti/EstoqueProdutos'
 import { Relatorios } from '../ti/Relatorios'
+import { PecasFicha } from '../ti/Componentes'
 import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
@@ -367,6 +368,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
 
       {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
       <div className="cartao"><GaleriaFotos equipamento={e.id} podeEnviar={gerenciar} /></div>
+      {['computador', 'notebook', 'pdv', 'servidor', 'tablet', 'celular', 'outro', 'impressora', 'balanca', 'coletor', 'dvr'].includes(e.tipo) && <PecasFicha equipamento={e.id} gerenciar={gerenciar} />}
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
       <section className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
