@@ -33,7 +33,7 @@ export const supabase = createClient(url || 'https://configurar.supabase.co', ch
   global: { fetch: fetchProtegido },
 })
 
-export type Papel = 'master' | 'diretor' | 'gestor' | 'financeiro' | 'contabilidade' | 'controladoria' | 'gerente_loja' | 'rh' | 'dp' | 'ti' | 'comprador' | 'lider_hort' | 'lancador_nf' | 'conferente'
+export type Papel = 'master' | 'diretor' | 'gestor' | 'financeiro' | 'contabilidade' | 'controladoria' | 'gerente_loja' | 'rh' | 'dp' | 'ti' | 'comprador' | 'lider_hort' | 'lancador_nf' | 'conferente' | 'chamados'
 export type Nivel = 'sem_acesso' | 'ver' | 'lancar' | 'gerenciar'
 export type Status = 'pendente' | 'ativo' | 'bloqueado'
 
@@ -65,6 +65,7 @@ export const NOME_PAPEL: Record<Papel, string> = {
   lider_hort: 'Líder de HORT',
   lancador_nf: 'Lançador de NF',
   conferente: 'Conferente',
+  chamados: 'Só chamados',
 }
 
 export const NIVEIS: { id: Nivel; nome: string; ajuda: string }[] = [
