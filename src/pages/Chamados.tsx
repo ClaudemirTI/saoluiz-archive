@@ -7,7 +7,7 @@ import { GaleriaFotos } from '../ti/Fotos'
 import { TrocarPeca } from '../ti/Componentes'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import PainelTI from './PainelTI'
+import { DashChamados } from '../ti/DashChamados'
 
 interface Chamado {
   id: number
@@ -121,7 +121,7 @@ export default function Chamados() {
     <>
       <header className="cabecalho">
         <span>{equipe ? 'Equipe de TI: todos os chamados' : 'Seus chamados e os do seu setor'} · {qtdAbertos} em aberto</span>
-        <h1>{equipe ? <>Tecnologia da <em>Informação</em></> : 'Chamados de TI'}</h1>
+        <h1>{equipe ? <>Chamados <em>de TI</em></> : 'Chamados de TI'}</h1>
       </header>
 
       {usuario?.papel === 'master' && qtdAprovar > 0 && filtro !== 'aprovar' && (
@@ -129,7 +129,7 @@ export default function Chamados() {
           ⏳ <strong>{qtdAprovar} chamado(s) resolvido(s) aguardando a sua aprovação</strong> · toque para ver
         </button>
       )}
-      {equipe && <PainelTI />}
+      {(equipe || usuario?.papel === 'master') && <DashChamados lista={lista} filiais={filiais} categorias={CATEGORIAS} prioridades={PRIORIDADES} />}
       {!equipe && !novo && <MinhaLoja lojas={filiais.filter((f) => lotacoes.includes(f.id))} setores={setores} abrir={(e) => { setEquipNovo(e); setNovo(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
       {!equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Últimos chamados</h2>}
       {equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Chamados</h2>}

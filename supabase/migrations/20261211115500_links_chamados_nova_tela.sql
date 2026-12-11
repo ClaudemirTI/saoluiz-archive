@@ -1,0 +1,1 @@
+-- Aplicada pelo painel (links_chamados_nova_tela): os avisos de chamado (abrir_chamado, aprovar_atendimento, comentar_chamado, atualizar_chamado) passaram a apontar para /area/chamados.

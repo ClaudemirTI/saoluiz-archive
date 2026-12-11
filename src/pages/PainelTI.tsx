@@ -61,6 +61,15 @@ export default function PainelTI() {
   const [topCh, setTopCh] = useState<{ id: number; n: number }[]>([])
   const [topGasto, setTopGasto] = useState<{ id: number; v: number }[]>([])
   const [erro, setErro] = useState('')
+  // chamados no calendário (pelo dia em que foram abertos)
+  const [chamados, setChamados] = useState<{ id: number; titulo: string; status: string; prioridade: string; criado_em: string; filial_id: number | null }[]>([])
+  useEffect(() => {
+    const ini = new Date(mes.getFullYear(), mes.getMonth() - 1, 20).toISOString()
+    const fim = new Date(mes.getFullYear(), mes.getMonth() + 1, 12).toISOString()
+    supabase.from('chamados').select('id, titulo, status, prioridade, criado_em, filial_id').gte('criado_em', ini).lt('criado_em', fim)
+      .then(({ data }) => setChamados((data as typeof chamados) ?? []))
+  }, [mes])
+  const chPorDia = chamados.reduce<Record<string, typeof chamados>>((a, c) => { const k = iso(new Date(c.criado_em)); (a[k] ??= []).push(c); return a }, {})
 
   async function carregar() {
     const [e, f, q, t, fi] = await Promise.all([
@@ -145,9 +154,9 @@ export default function PainelTI() {
       <div className="painel-ti">
         <div className="cartao" style={{ gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="botao-sec" aria-label="Mês anterior" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))}>‹</button>
+            <button type="button" className="botao-sec" aria-label="Mês anterior" onClick={() => { const m = new Date(mes.getFullYear(), mes.getMonth() - 1, 1); setMes(m); setDia(iso(m).slice(0, 7) === hoje().slice(0, 7) ? hoje() : iso(m)) }}>‹</button>
             <h3 style={{ flex: 1, textAlign: 'center', textTransform: 'capitalize' }}>{MESES[mes.getMonth()]} {mes.getFullYear()}</h3>
-            <button type="button" className="botao-sec" aria-label="Próximo mês" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))}>›</button>
+            <button type="button" className="botao-sec" aria-label="Próximo mês" onClick={() => { const m = new Date(mes.getFullYear(), mes.getMonth() + 1, 1); setMes(m); setDia(iso(m).slice(0, 7) === hoje().slice(0, 7) ? hoje() : iso(m)) }}>›</button>
             <button type="button" className="botao-sec" onClick={() => { const d = new Date(); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); setDia(hoje()) }}>Hoje</button>
           </div>
           <div className="calendario" role="grid" aria-label="Calendário">
@@ -163,12 +172,14 @@ export default function PainelTI() {
                     <span key={i} className={`cal-ev${o.feito ? ' feito' : ''}`} style={{ ['--c' as string]: TIPO_EV[o.ev.tipo]?.cor }}>{o.ev.hora ? `${o.ev.hora.slice(0, 5)} ` : ''}{o.ev.titulo}</span>
                   ))}
                   {lista.length > 3 && <span className="cal-mais">+{lista.length - 3}</span>}
+                  {(chPorDia[d]?.length ?? 0) > 0 && <span className="cal-ev" style={{ ['--c' as string]: '#d9480f' }}>🛠️ {chPorDia[d].length} chamado(s)</span>}
                 </button>
               )
             })}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {Object.entries(TIPO_EV).map(([k, v]) => <span key={k} className="kpi-nota" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><span style={{ width: 10, height: 10, borderRadius: 5, background: v.cor }} />{v.nome}</span>)}
+            <span className="kpi-nota" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><span style={{ width: 10, height: 10, borderRadius: 5, background: '#d9480f' }} />Chamado aberto</span>
           </div>
         </div>
 
@@ -179,7 +190,17 @@ export default function PainelTI() {
           </div>
           {novo && <NovoEvento dia={dia} equips={equips} equipe={equipe} filiais={filiais} simulando={simulando} feito={() => { setNovo(false); carregar() }} />}
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
-          {doDia.length === 0 && !novo && <p className="kpi-nota">Nada marcado neste dia.</p>}
+          {doDia.length === 0 && !novo && !(chPorDia[dia]?.length) && <p className="kpi-nota">Nada marcado neste dia.</p>}
+          {(chPorDia[dia]?.length ?? 0) > 0 && (
+            <div style={{ display: 'grid', gap: 6 }}>
+              <strong style={{ fontSize: 14 }}>🛠️ Chamados abertos neste dia</strong>
+              {chPorDia[dia].map((c) => (
+                <button key={c.id} type="button" className="link-linha" style={{ justifySelf: 'start', textAlign: 'left' }} onClick={() => navigate(`/area/chamados?chamado=${c.id}`)}>
+                  #{c.id} · {c.titulo} <span className="kpi-nota">· {c.status.replace('_', ' ')}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
             {doDia.map((o) => {
               const eq = o.ev.equipamento_id ? porEq[o.ev.equipamento_id] : undefined

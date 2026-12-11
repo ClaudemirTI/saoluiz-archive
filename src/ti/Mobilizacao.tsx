@@ -92,7 +92,7 @@ export function CoberturaFicha({ id, chamado, desde, origem, onMudou }: { id: nu
     <div className="linha-tom tom-espera" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ fontSize: 22 }}>🔁</span>
       <span style={{ flex: 1, minWidth: 180 }}>
-        <strong>Mobilizado</strong>{chamado ? <> para o <Link to={`/area/ti?chamado=${chamado}`}>chamado #{chamado}</Link></> : ''} há {diasDesde(desde)} dia(s)
+        <strong>Mobilizado</strong>{chamado ? <> para o <Link to={`/area/chamados?chamado=${chamado}`}>chamado #{chamado}</Link></> : ''} há {diasDesde(desde)} dia(s)
         <br /><span className="kpi-nota">Volta para: {origem}</span>
       </span>
       {nivel('patrimonio') === 'gerenciar' && <button type="button" className="botao-sec" onClick={async () => { if (await devolver(id, simulando)) onMudou() }}>↩️ Devolver ao TI</button>}

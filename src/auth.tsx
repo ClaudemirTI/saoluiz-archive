@@ -110,7 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.rpc('definir_meu_tema', { p_tema: t })
   }
 
-  const nivel = (aplicacao: string): Nivel => (sim ? sim.permissoes : permissoes)[aplicacao] ?? 'sem_acesso'
+  // "Chamados" usa o mesmo acesso da TI
+  const nivel = (aplicacao: string): Nivel => (sim ? sim.permissoes : permissoes)[aplicacao === 'chamados' ? 'ti' : aplicacao] ?? 'sem_acesso'
 
   return (
     <AuthCtx.Provider value={{

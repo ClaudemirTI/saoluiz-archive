@@ -10,6 +10,7 @@ import EstoqueHort from './EstoqueHort'
 import EntradaNF from './EntradaNF'
 import Patrimonio from './Patrimonio'
 import Diretoria from './Diretoria'
+import TI from './TI'
 
 export default function Area() {
   const { id } = useParams()
@@ -19,7 +20,12 @@ export default function Area() {
   if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
   if (area.id === 'loja') return <Loja />
   if (area.id === 'escalas') return <Escalas />
-  if (area.id === 'ti') return <Chamados />
+  if (area.id === 'chamados') return <Chamados />
+  if (area.id === 'ti') {
+    // links antigos de chamado (?chamado=, ?novo=, ?eq=) vão para a tela de Chamados; quem não é da TI vai direto para Chamados
+    if (busca.get('chamado') || busca.get('novo') || busca.get('eq') || nivel('ti') !== 'gerenciar') return <Navigate to={`/area/chamados?${busca.toString()}`} replace />
+    return <TI />
+  }
   if (area.id === 'abastecimento') return <Frota />
   if (area.id === 'estoque_hort') return <EstoqueHort />
   if (area.id === 'entrada_nf') return <EntradaNF />
