@@ -35,7 +35,7 @@ interface Filial { id: number; codigo: string; nome: string; cidade: string }
 
 const CATEGORIAS: Record<string, string> = {
   computador: 'Computador', impressora: 'Impressora', sistema: 'Sistema', internet: 'Internet / rede',
-  coletor: 'Coletor', relogio_ponto: 'Relógio ponto', acesso: 'Acesso / senha', outro: 'Outro',
+  coletor: 'Coletor', balanca: 'Balança', relogio_ponto: 'Relógio ponto', acesso: 'Acesso / senha', outro: 'Outro',
 }
 const PRIORIDADES: Record<string, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' }
 const STATUS: Record<string, string> = {
@@ -244,7 +244,7 @@ function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipIni
     if (!equipamento) return
     const t = equipamento.tipo
     setCategoria(['impressora', 'impressora_etiqueta'].includes(t) ? 'impressora' : ['coletor', 'leitor', 'celular'].includes(t) ? 'coletor'
-      : ['roteador', 'switch'].includes(t) ? 'internet' : t === 'relogio_ponto' ? 'relogio_ponto'
+      : ['roteador', 'switch'].includes(t) ? 'internet' : t === 'relogio_ponto' ? 'relogio_ponto' : t === 'balanca' ? 'balanca'
       : ['computador', 'notebook', 'monitor', 'pdv', 'servidor', 'tablet', 'nobreak'].includes(t) ? 'computador' : 'outro')
   }, [equipamento?.id])
   const [prioridade, setPrioridade] = useState('media')
