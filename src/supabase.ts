@@ -11,7 +11,7 @@ export const configurado = Boolean(url && chave)
 // Bloqueia aqui, em um lugar só, toda requisição que altera dados; leituras continuam.
 export const modoVerComo = { ativo: false }
 const RPC_LEITURA = new Set(['backup_dados', 'backup_esquema_sql', 'frota_painel', 'hort_alertas_transferencia', 'hort_estoque_atual', 'hort_painel',
-  'hort_saldos', 'listar_equipe_ti', 'minhas_filiais', 'minhas_permissoes', 'nomes_chamado', 'permissoes_padrao'])
+  'hort_saldos', 'listar_equipe_ti', 'minhas_filiais', 'minhas_permissoes', 'nomes_chamado', 'permissoes_padrao', 'equipamentos_da_filial'])
 let ultimoAviso = 0
 const fetchProtegido: typeof fetch = (entrada, init) => {
   const metodo = (init?.method ?? (entrada instanceof Request ? entrada.method : 'GET')).toUpperCase()
