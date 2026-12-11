@@ -239,6 +239,14 @@ function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipIni
   const achados = disponiveis.filter((e) => !t || [e.plaqueta, e.marca, e.modelo, e.tipo, nomeSetor(e.setor_id)].some((v) => v && v.toLowerCase().includes(t))).slice(0, 30)
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState('computador')
+  // categoria vem do tipo do equipamento escolhido (dá para trocar)
+  useEffect(() => {
+    if (!equipamento) return
+    const t = equipamento.tipo
+    setCategoria(['impressora', 'impressora_etiqueta'].includes(t) ? 'impressora' : ['coletor', 'leitor', 'celular'].includes(t) ? 'coletor'
+      : ['roteador', 'switch'].includes(t) ? 'internet' : t === 'relogio_ponto' ? 'relogio_ponto'
+      : ['computador', 'notebook', 'monitor', 'pdv', 'servidor', 'tablet', 'nobreak'].includes(t) ? 'computador' : 'outro')
+  }, [equipamento?.id])
   const [prioridade, setPrioridade] = useState('media')
   const [descricao, setDescricao] = useState('')
   const [erro, setErro] = useState('')
