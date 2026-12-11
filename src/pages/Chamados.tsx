@@ -5,6 +5,7 @@ import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
 import { GaleriaFotos } from '../ti/Fotos'
 import { ImprimirChamado } from '../ti/ImprimirChamado'
+import { FinalizarChamado } from '../ti/FinalizarChamado'
 import { TrocarPeca } from '../ti/Componentes'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
@@ -27,6 +28,11 @@ interface Chamado {
   tecnico_id: number | null
   aprovacao: string | null
   aprovacao_motivo: string | null
+  solucao?: string | null
+  custo?: number | null
+  nf_numero?: string | null
+  nf_fornecedor?: string | null
+  nf_path?: string | null
 }
 interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; filial_id?: number; setor_id?: number | null }
 interface Setor { id: number; nome: string; ativo: boolean }
@@ -84,7 +90,7 @@ export default function Chamados() {
   async function carregar() {
     const { data } = await supabase
       .from('chamados')
-      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id, tecnico_id, aprovacao, aprovacao_motivo')
+      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id, tecnico_id, aprovacao, aprovacao_motivo, solucao, custo, nf_numero, nf_fornecedor, nf_path')
       .order('atualizado_em', { ascending: false })
       .limit(300)
     const l = (data as Chamado[]) ?? []
@@ -469,6 +475,7 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
       )}
       {!equipe && <span><span className={`etiqueta st-${c.status}`}>{STATUS[c.status]}</span></span>}
       <AtendimentoChamado chamado={c} equipe={equipe} onMudou={onMudou} />
+      <FinalizarChamado chamado={c} equipe={equipe} onMudou={() => { onMudou(); carregarMsgs() }} />
       {equipe && c.equipamento_id && !['resolvido', 'cancelado'].includes(c.status) && <TrocarPeca equipamento={c.equipamento_id} chamado={c.id} />}
       <ProdutosNoChamado chamado={c.id} filial={c.filial_id} equipe={equipe} encerrado={['resolvido', 'cancelado'].includes(c.status)} />
 
