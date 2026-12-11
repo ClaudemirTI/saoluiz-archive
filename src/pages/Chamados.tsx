@@ -4,6 +4,7 @@ import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
 import { GaleriaFotos } from '../ti/Fotos'
+import { ImprimirChamado } from '../ti/ImprimirChamado'
 import { TrocarPeca } from '../ti/Componentes'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
@@ -435,6 +436,10 @@ function Detalhe({ chamado: c, equipe, eu, time, filiais, nomes, equipamento, se
       {c.filial_id && <ReservaNoChamado chamado={c.id} tipoEquip={equipamento?.tipo} encerrado={['resolvido', 'cancelado'].includes(c.status)} onMudou={onMudou} />}
       <p style={{ whiteSpace: 'pre-wrap', color: 'var(--texto-2)' }}>{c.descricao}</p>
       <GaleriaFotos chamado={c.id} podeEnviar={c.status !== 'cancelado'} />
+      <ImprimirChamado id={c.id} titulo={c.titulo} descricao={c.descricao} categoria={CATEGORIAS[c.categoria] ?? c.categoria} prioridade={PRIORIDADES[c.prioridade] ?? c.prioridade}
+        situacao={STATUS[c.status] ?? c.status} loja={filial ? `${filial.codigo} · ${filial.nome}${filial.cidade ? ` (${filial.cidade})` : ''}` : '—'} setor={setor}
+        abertoPor={nomes[c.solicitante_id] ?? '—'} abertoEm={c.criado_em} equipamentoId={c.equipamento_id} tecnicoId={c.tecnico_id}
+        mensagens={msgs.map((m) => ({ autor: autores[m.autor_id] ?? '—', texto: m.texto, em: m.criado_em }))} />
 
       {equipe && (
         <div className="form-linha">

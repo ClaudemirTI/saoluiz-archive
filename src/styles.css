@@ -517,3 +517,23 @@ tr + tr td { border-top: 1px solid var(--borda); }
   .so-tela-grande { display: none !important; }
 }
 #detalhe-chamado, #acao-lista { scroll-margin-top: 84px; }
+
+/* Folha do chamado para imprimir */
+.chamado-print { display: none; }
+@media print {
+  .chamado-print, .chamado-print * { visibility: visible; }
+  .chamado-print { display: block; position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; font-family: Arial, sans-serif; font-size: 10.5pt; }
+  .chamado-print header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 0.4mm solid #000; padding-bottom: 3mm; }
+  .chamado-print header img { width: 26mm; height: 26mm; }
+  .chamado-print h2 { font-size: 14pt; margin: 4mm 0 2mm; color: #000; }
+  .chamado-print h3 { font-size: 11pt; margin: 4mm 0 1.5mm; color: #000; border-bottom: 0.2mm solid #999; padding-bottom: 1mm; }
+  .chamado-print table { border-collapse: collapse; width: 100%; }
+  .chamado-print th { text-align: left; width: 45mm; padding: 1mm 2mm 1mm 0; color: #333; font-weight: 600; vertical-align: top; }
+  .chamado-print td { padding: 1mm 0; }
+  .chamado-print p { margin: 1mm 0; color: #000; }
+  .chamado-print .msg { font-size: 9pt; }
+  .chamado-print .linhas span { display: block; height: 8mm; border-bottom: 0.2mm solid #999; }
+  .chamado-print .assinaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 14mm; font-size: 9pt; text-align: center; }
+  .chamado-print .assinaturas span { display: block; border-top: 0.3mm solid #000; margin-bottom: 1mm; }
+  .chamado-print .rodape { margin-top: 6mm; font-size: 8pt; color: #555; }
+}
