@@ -518,22 +518,82 @@ tr + tr td { border-top: 1px solid var(--borda); }
 }
 #detalhe-chamado, #acao-lista { scroll-margin-top: 84px; }
 
-/* Folha do chamado para imprimir */
-.chamado-print { display: none; }
+/* Ordem de serviço do chamado (prévia na tela + impressão) */
+.os-fundo { position: fixed; inset: 0; z-index: 2000; background: rgba(20, 20, 20, .72); overflow-y: auto; padding: 0 12px 32px; }
+.os-barra { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px; padding: 10px 12px; background: var(--cartao); color: var(--texto); border-radius: 0 0 12px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.os-folha {
+  --os-vermelho: #c8102e; --os-amarelo: #ffcc00; --os-tinta: #1a1a1a; --os-cinza: #6b6b6b; --os-linha: #e3e0da; --os-fundo: #faf8f4;
+  max-width: 210mm; margin: 0 auto; background: #fff; color: var(--os-tinta); font-family: Arial, Helvetica, sans-serif; font-size: 10pt; line-height: 1.35;
+  border-radius: 6px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.35); display: flex; flex-direction: column;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.os-folha h1, .os-folha h2, .os-folha p { color: var(--os-tinta); margin: 0; }
+.os-topo { display: flex; align-items: center; gap: 4mm; background: var(--os-vermelho); color: #fff; padding: 5mm 8mm; border-bottom: 1.6mm solid var(--os-amarelo); }
+.os-logo { height: 15mm; width: auto; background: #fff; border-radius: 2mm; padding: 1mm 2mm; }
+.os-topo-txt { display: grid; flex: 1; }
+.os-topo-txt span { font-size: 8pt; opacity: .9; letter-spacing: .04em; text-transform: uppercase; }
+.os-topo-txt strong { font-size: 17pt; letter-spacing: .01em; }
+.os-num { display: grid; text-align: right; background: rgba(0,0,0,.18); border-radius: 2mm; padding: 2mm 4mm; }
+.os-num span { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; opacity: .9; }
+.os-num strong { font-size: 18pt; color: var(--os-amarelo); line-height: 1.05; }
+.os-titulo { padding: 5mm 8mm 3mm; display: grid; gap: 2mm; }
+.os-titulo h1 { font-size: 16pt; line-height: 1.2; }
+.os-titulo p { color: var(--os-cinza); font-size: 9pt; }
+.os-chips { display: flex; gap: 2mm; flex-wrap: wrap; }
+.os-chip { font-size: 8pt; font-weight: 700; padding: .8mm 3mm; border-radius: 10mm; background: var(--os-amarelo); color: var(--os-tinta); text-transform: uppercase; letter-spacing: .04em; }
+.os-chip.contorno { background: transparent; border: .3mm solid var(--os-tinta); }
+.os-grade { display: grid; grid-template-columns: 1fr 1.35fr; gap: 4mm; padding: 2mm 8mm; }
+.os-cartao { border: .3mm solid var(--os-linha); border-radius: 3mm; padding: 3.5mm 4mm; background: var(--os-fundo); display: grid; gap: 2.2mm; align-content: start; }
+.os-folha h2 { font-size: 10.5pt; display: flex; gap: 1.5mm; align-items: center; text-transform: uppercase; letter-spacing: .05em; }
+.os-campo { display: grid; gap: .3mm; }
+.os-campo span, .os-plaqueta span, .os-destino span { font-size: 7.2pt; color: var(--os-cinza); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.os-campo strong { font-size: 10pt; font-weight: 600; }
+.os-campo.destaque strong { font-size: 11.5pt; font-weight: 800; }
+.os-destino { display: grid; gap: .4mm; margin-top: 1mm; padding: 2.5mm 3mm; border-left: 1.2mm solid var(--os-vermelho); background: #fff; border-radius: 0 2mm 2mm 0; }
+.os-destino strong { font-size: 11pt; }
+.os-destino em { font-style: normal; font-size: 9pt; color: var(--os-cinza); }
+.os-equip { display: grid; grid-template-columns: 1fr auto; gap: 3mm; }
+.os-plaqueta { display: grid; }
+.os-plaqueta strong { font-size: 17pt; font-family: 'Courier New', monospace; letter-spacing: .05em; }
+.os-qr { margin: 0; display: grid; justify-items: center; gap: 1mm; width: 30mm; }
+.os-qr img { width: 28mm; height: 28mm; padding: 1.5mm; background: #fff; border: .3mm solid var(--os-linha); border-radius: 2mm; }
+.os-qr figcaption { font-size: 6.8pt; color: var(--os-cinza); text-align: center; line-height: 1.2; }
+.os-vazio { color: var(--os-cinza); font-size: 9pt; }
+.os-defeito { margin: 3mm 8mm 0; padding: 3.5mm 4mm; background: #fff8db; border-left: 1.5mm solid var(--os-amarelo); border-radius: 0 3mm 3mm 0; display: grid; gap: 1.5mm; }
+.os-defeito p { white-space: pre-wrap; font-size: 10.5pt; font-weight: 600; }
+.os-historico { padding: 3.5mm 8mm 0; display: grid; gap: 2mm; }
+.os-historico ol { list-style: none; margin: 0; padding: 0 0 0 4mm; border-left: .5mm solid var(--os-linha); display: grid; gap: 2mm; }
+.os-historico li { position: relative; }
+.os-historico li::before { content: ''; position: absolute; left: -5.6mm; top: 1mm; width: 2.6mm; height: 2.6mm; border-radius: 50%; background: var(--os-vermelho); }
+.os-historico li span { font-size: 7.8pt; color: var(--os-cinza); font-weight: 700; }
+.os-historico li p { font-size: 9.5pt; }
+.os-assist { margin: 4mm 8mm 0; padding: 3.5mm 4mm; border: .4mm dashed #b5b0a6; border-radius: 3mm; display: grid; gap: 2.5mm; }
+.os-checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8mm 3mm; font-size: 9pt; }
+.os-checks span { display: flex; align-items: center; gap: 1.8mm; }
+.os-checks i { width: 3.6mm; height: 3.6mm; border: .35mm solid var(--os-tinta); border-radius: .8mm; flex: 0 0 auto; }
+.os-linhas span { display: block; height: 7mm; border-bottom: .25mm solid #c9c4ba; }
+.os-valor { display: flex; justify-content: space-between; gap: 4mm; flex-wrap: wrap; font-size: 9pt; color: var(--os-tinta); }
+.os-assinaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; padding: 11mm 8mm 6mm; text-align: center; }
+.os-assinaturas div { display: grid; gap: .8mm; }
+.os-linha-ass { display: block; border-top: .35mm solid var(--os-tinta); }
+.os-assinaturas strong { font-size: 8.8pt; }
+.os-assinaturas em { font-style: normal; font-size: 7.8pt; color: var(--os-cinza); }
+.os-rodape { margin-top: auto; padding-top: 3mm; display: flex; justify-content: space-between; gap: 4mm; padding: 3mm 8mm; background: var(--os-fundo); border-top: .3mm solid var(--os-linha); font-size: 7.5pt; color: var(--os-cinza); }
+@media (max-width: 640px) {
+  .os-fundo { padding: 0 0 24px; }
+  .os-folha { border-radius: 0; }
+  .os-topo { padding: 4mm 5mm; }
+  .os-grade { grid-template-columns: 1fr; padding: 2mm 5mm; }
+  .os-titulo, .os-historico { padding-left: 5mm; padding-right: 5mm; }
+  .os-defeito, .os-assist { margin-left: 5mm; margin-right: 5mm; }
+  .os-checks { grid-template-columns: 1fr 1fr; }
+  .os-assinaturas { grid-template-columns: 1fr; gap: 9mm; padding: 9mm 5mm 0; }
+}
 @media print {
-  .chamado-print, .chamado-print * { visibility: visible; }
-  .chamado-print { display: block; position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; font-family: Arial, sans-serif; font-size: 10.5pt; }
-  .chamado-print header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 0.4mm solid #000; padding-bottom: 3mm; }
-  .chamado-print header img { width: 26mm; height: 26mm; }
-  .chamado-print h2 { font-size: 14pt; margin: 4mm 0 2mm; color: #000; }
-  .chamado-print h3 { font-size: 11pt; margin: 4mm 0 1.5mm; color: #000; border-bottom: 0.2mm solid #999; padding-bottom: 1mm; }
-  .chamado-print table { border-collapse: collapse; width: 100%; }
-  .chamado-print th { text-align: left; width: 45mm; padding: 1mm 2mm 1mm 0; color: #333; font-weight: 600; vertical-align: top; }
-  .chamado-print td { padding: 1mm 0; }
-  .chamado-print p { margin: 1mm 0; color: #000; }
-  .chamado-print .msg { font-size: 9pt; }
-  .chamado-print .linhas span { display: block; height: 8mm; border-bottom: 0.2mm solid #999; }
-  .chamado-print .assinaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 14mm; font-size: 9pt; text-align: center; }
-  .chamado-print .assinaturas span { display: block; border-top: 0.3mm solid #000; margin-bottom: 1mm; }
-  .chamado-print .rodape { margin-top: 6mm; font-size: 8pt; color: #555; }
+  @page { size: A4; margin: 0; }
+  body.com-os > :not(.os-fundo) { display: none !important; }
+  body.com-os .os-fundo, body.com-os .os-fundo * { visibility: visible; }
+  body.com-os .os-fundo { position: static; background: none; padding: 0; overflow: visible; }
+  body.com-os .os-barra { display: none; }
+  body.com-os .os-folha { box-shadow: none; border-radius: 0; max-width: none; width: 210mm; min-height: 296mm; }
 }
