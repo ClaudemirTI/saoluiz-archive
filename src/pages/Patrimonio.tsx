@@ -152,6 +152,12 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const grupos = verTI ? [{ f: { id: -1, codigo: 'TI', nome: 'Estoque e retaguarda' } as Filial, itens: lista }].filter((g) => g.itens.length > 0)
     : filiais.map((f) => ({ f, itens: lista.filter((e) => e.filial_id === f.id) })).filter((g) => g.itens.length > 0)
   const doTI = equips.filter((e) => ehTI(e) && e.situacao !== 'baixado')
+  // dentro de cada loja, separa por setor (Escritório, Frente de caixa, Padaria, Depósito…); "Sem setor" por último
+  const porSetor = (itens: Equip[]) => Object.values(itens.reduce<Record<string, { id: string; nome: string; itens: Equip[] }>>((a, e) => {
+    const k = String(e.setor_id ?? 'sem')
+    a[k] ??= { id: k, nome: setores.find((x) => x.id === e.setor_id)?.nome ?? 'Sem setor', itens: [] }
+    a[k].itens.push(e); return a
+  }, {})).sort((x, y) => (x.id === 'sem' ? 1 : y.id === 'sem' ? -1 : x.nome.localeCompare(y.nome, 'pt-BR')))
 
   return (
     <>
@@ -221,8 +227,11 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
         grupos.map((g) => (
         <section key={g.f.id} style={{ display: 'grid', gap: 8 }} aria-label={`Filial ${g.f.codigo}`}>
         <h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>{g.f.codigo} · {g.f.nome} <span className="kpi-nota">· {g.itens.length} equipamento(s)</span></h2>
+        {porSetor(g.itens).map((sg) => (
+        <div key={sg.id} style={{ display: 'grid', gap: 8, paddingLeft: 10, borderLeft: '3px solid var(--borda)' }}>
+        <h3 style={{ margin: '6px 0 0', fontSize: 15, display: 'flex', gap: 6, alignItems: 'baseline' }}>📍 {sg.nome} <span className="kpi-nota">· {sg.itens.length}</span></h3>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-          {g.itens.map((e) => (
+          {sg.itens.map((e) => (
             <li key={e.id}>
               <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`}
                 style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
@@ -236,6 +245,8 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
             </li>
           ))}
         </ul>
+        </div>
+        ))}
         </section>
         ))
       )}
