@@ -19,7 +19,7 @@ interface Filial { id: number; codigo: string; nome: string }
 interface Setor { id: number; nome: string; ativo: boolean }
 interface Equip {
   id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; numero_serie: string | null; descricao: string | null
-  ip: string | null; mac: string | null
+  ip: string | null; mac: string | null; inmetro_selo: string | null; inmetro_validade: string | null
   filial_id: number; setor_id: number | null; responsavel: string | null; compra_data: string | null; compra_valor: number | null; compra_nota: string | null
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
@@ -145,7 +145,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const ehTI = (e: Equip) => e.situacao === 'reserva' || (!!tiSetor && e.setor_id === tiSetor)
   const verTI = filial === 'ti'
   const lista = equips.filter((e) =>
-    (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao, e.ip, e.mac].some((v) => v && semAcento(v).includes(t)))
+    (!t || [e.plaqueta, e.marca, e.modelo, e.numero_serie, e.responsavel, e.descricao, e.ip, e.mac, e.inmetro_selo].some((v) => v && semAcento(v).includes(t)))
     && (verTI ? ehTI(e) : !ehTI(e) && (!filial || e.filial_id === Number(filial)))
     && (!setor || e.setor_id === Number(setor)) && (!tipo || e.tipo === tipo)
     && (situacao === 'todos' || (verTI ? e.situacao !== 'baixado' : situacao === 'acervo' ? !['baixado', 'reserva'].includes(e.situacao) : situacao === 'ativos' ? e.situacao !== 'baixado' : e.situacao === situacao)))
@@ -255,10 +255,10 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 }
 
 // ---------- Cadastro / edição ----------
-type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'ip' | 'mac' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
+type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'ip' | 'mac' | 'inmetro_selo' | 'inmetro_validade' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
 function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; filialPadrao?: number; fechar: () => void; salvo: (plaqueta: string) => void }) {
   const ini: FormDados = {
-    plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '', ip: atual?.ip ?? '', mac: atual?.mac ?? '',
+    plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '', ip: atual?.ip ?? '', mac: atual?.mac ?? '', inmetro_selo: atual?.inmetro_selo ?? '', inmetro_validade: atual?.inmetro_validade ?? '',
     descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : filialPadrao ? String(filialPadrao) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
     compra_data: atual?.compra_data ?? '', compra_valor: atual?.compra_valor != null ? String(atual.compra_valor).replace('.', ',') : '', compra_nota: atual?.compra_nota ?? '',
     fornecedor: atual?.fornecedor ?? '', garantia_ate: atual?.garantia_ate ?? '', observacao: atual?.observacao ?? '',
@@ -297,6 +297,7 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
     const mac = macLimpo ? macLimpo.match(/.{2}/g)!.join(':') : null
     const dados = {
       plaqueta, tipo: f.tipo, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.numero_serie.trim() || null, ip: ip || null, mac,
+      inmetro_selo: f.tipo === 'balanca' ? f.inmetro_selo.trim() || null : null, inmetro_validade: f.tipo === 'balanca' ? f.inmetro_validade || null : null,
       descricao: f.descricao.trim() || null, responsavel: f.responsavel.trim() || null, compra_data: f.compra_data || null, compra_valor: valor,
       compra_nota: f.compra_nota.trim() || null, fornecedor: f.fornecedor.trim() || null, garantia_ate: f.garantia_ate || null, observacao: f.observacao.trim() || null,
       ...(atual ? {} : { filial_id: Number(f.filial_id), setor_id: f.setor_id ? Number(f.setor_id) : null }),
@@ -338,6 +339,12 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
         {campo('ip', 'IP (opcional)', { placeholder: 'Ex.: 192.168.0.25', inputMode: 'decimal' }, true)}
         {campo('mac', 'MAC (opcional)', { placeholder: 'Ex.: 00:1A:2B:3C:4D:5E' }, true)}
       </div>
+      {f.tipo === 'balanca' && (
+        <div className="form-linha">
+          {campo('inmetro_selo', '⚖️ Selo / etiqueta INMETRO', { placeholder: 'Nº do selo ou da etiqueta' }, true)}
+          {campo('inmetro_validade', 'Validade da verificação', { type: 'date' }, true)}
+        </div>
+      )}
       {!atual && (
         <div className="form-linha">
           <div className="campo"><label htmlFor="fe-fil">{reserva ? 'Filial onde fica guardado' : 'Filial'}</label>
@@ -431,6 +438,8 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
           {e.numero_serie && <span><strong>Série:</strong> {e.numero_serie}</span>}
           {e.ip && <span><strong>IP:</strong> {e.ip}</span>}
           {e.mac && <span><strong>MAC:</strong> {e.mac}</span>}
+          {e.inmetro_selo && <span><strong>INMETRO:</strong> {e.inmetro_selo}</span>}
+          {e.inmetro_validade && <span><strong>Verificação INMETRO até:</strong> {new Date(e.inmetro_validade + 'T12:00').toLocaleDateString('pt-BR')}{e.inmetro_validade < new Date().toISOString().slice(0, 10) ? <span style={{ color: 'var(--alerta)' }}> · ⚠️ vencida</span> : ''}</span>}
           {e.responsavel && <span><strong>Responsável:</strong> {e.responsavel}</span>}
           {e.descricao && <span><strong>Descrição:</strong> {e.descricao}</span>}
           {e.observacao && <span className="kpi-nota">{e.observacao}</span>}
