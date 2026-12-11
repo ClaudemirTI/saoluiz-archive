@@ -42,7 +42,8 @@ interface Foto { id: number; path: string; chamado_id: number | null; legenda: s
 
 // Galeria: na ficha do equipamento (inclui fotos dos chamados dele) ou no chamado
 export function GaleriaFotos({ equipamento, chamado, podeEnviar }: { equipamento?: number | null; chamado?: number; podeEnviar: boolean }) {
-  const { simulando } = useAuth()
+  const { simulando, usuario } = useAuth()
+  const master = usuario?.papel === 'master'
   const [fotos, setFotos] = useState<Foto[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [grande, setGrande] = useState('')
@@ -71,6 +72,18 @@ export function GaleriaFotos({ equipamento, chamado, podeEnviar }: { equipamento
     setOcupado(false)
   }
 
+  // só o master exclui foto (some da ficha, do chamado e da pasta)
+  async function excluir(f: Foto) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    if (!window.confirm('Excluir esta foto? Ela some da ficha e do chamado e não pode ser recuperada.')) return
+    setErro('')
+    const { error } = await supabase.from('ti_fotos').delete().eq('id', f.id)
+    if (error) { setErro('Não foi possível excluir a foto.'); return }
+    await supabase.storage.from('ti-fotos').remove([f.path])
+    await supabase.rpc('registrar_atividade', { p_aplicacao: 'patrimonio', p_acao: 'excluiu_foto', p_detalhes: { foto: f.id, path: f.path, equipamento: equipamento ?? null, chamado: f.chamado_id } })
+    await carregar()
+  }
+
   if (!fotos.length && !podeEnviar) return null
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -81,11 +94,14 @@ export function GaleriaFotos({ equipamento, chamado, podeEnviar }: { equipamento
       {fotos.length > 0 && (
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
           {fotos.map((f) => urls[f.path] && (
-            <button key={f.id} type="button" onClick={() => setGrande(urls[f.path])} title={new Date(f.enviado_em).toLocaleString('pt-BR')}
-              style={{ padding: 0, border: '1px solid var(--borda)', borderRadius: 8, background: 'none', cursor: 'zoom-in', flex: '0 0 auto', position: 'relative' }}>
-              <img src={urls[f.path]} alt="" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 8, display: 'block' }} />
-              {!chamado && f.chamado_id && <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 11, borderRadius: 4, padding: '1px 4px' }}>#{f.chamado_id}</span>}
-            </button>
+            <div key={f.id} style={{ display: 'grid', gap: 4, flex: '0 0 auto', justifyItems: 'center' }}>
+              <button type="button" onClick={() => setGrande(urls[f.path])} title={new Date(f.enviado_em).toLocaleString('pt-BR')}
+                style={{ padding: 0, border: '1px solid var(--borda)', borderRadius: 8, background: 'none', cursor: 'zoom-in', position: 'relative' }}>
+                <img src={urls[f.path]} alt="" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 8, display: 'block' }} />
+                {!chamado && f.chamado_id && <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 11, borderRadius: 4, padding: '1px 4px' }}>#{f.chamado_id}</span>}
+              </button>
+              {master && <button type="button" className="botao-sec botao-perigo" style={{ minHeight: 36, padding: '2px 10px', fontSize: 13 }} onClick={() => excluir(f)}>🗑️ Excluir</button>}
+            </div>
           ))}
         </div>
       )}
