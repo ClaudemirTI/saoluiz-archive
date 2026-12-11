@@ -9,9 +9,9 @@ const LOGO: Record<string, string> = {
 }
 
 function useTemaAtual() {
-  const [tema, setTema] = useState(() => document.documentElement.dataset.tema ?? 'escuro')
+  const [tema, setTema] = useState(() => document.documentElement.dataset.tema ?? 'claro')
   useEffect(() => {
-    const obs = new MutationObserver(() => setTema(document.documentElement.dataset.tema ?? 'escuro'))
+    const obs = new MutationObserver(() => setTema(document.documentElement.dataset.tema ?? 'claro'))
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] })
     return () => obs.disconnect()
   }, [])

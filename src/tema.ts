@@ -34,5 +34,5 @@ export function temaSalvo(): Tema {
   } catch {
     /* ignora */
   }
-  return 'escuro'
+  return 'claro'
 }

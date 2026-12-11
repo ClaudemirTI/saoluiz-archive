@@ -3,7 +3,7 @@ import { TEMAS } from '../tema'
 
 export default function Temas() {
   const { usuario, trocarTema } = useAuth()
-  const atual = usuario?.tema ?? 'escuro'
+  const atual = usuario?.tema ?? 'claro'
 
   return (
     <>
