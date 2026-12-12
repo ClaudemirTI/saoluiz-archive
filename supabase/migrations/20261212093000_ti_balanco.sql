@@ -1,0 +1,4 @@
+-- Balanço (inventário) do Estoque TI. Aplicada pelo painel.
+-- Tabela ti_balancos (quem, quando, observação, contados, divergências, valor da diferença, itens jsonb) com RLS de leitura (patrimonio ver / ti gerenciar).
+-- Função ti_registrar_balanco(p_itens jsonb [{produto_id, contado}], p_obs): só patrimonio gerenciar; para cada item contado
+-- grava ajuste em ti_produto_movs (diferença contado - sistema, observação "Balanço nº X") e guarda o resumo.

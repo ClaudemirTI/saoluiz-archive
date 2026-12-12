@@ -4,6 +4,7 @@ import { useAuth } from '../auth'
 import { lerNFe, type NotaLida } from '../hort/nfe'
 import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 import { BotaoLerCodigo } from './LeitorCodigo'
+import { Balanco, HistoricoBalancos } from './Balanco'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
 export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
@@ -61,7 +62,8 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const { produtos, recarregar } = useProdutosTI()
   const { classes } = useClasses()
   const nomeClasse = (id: number | null) => classes.find((c) => c.id === id)?.nome
-  const [modo, setModo] = useState<'' | 'novo' | 'xml'>('')
+  const [modo, setModo] = useState<'' | 'novo' | 'xml' | 'balanco'>('')
+  const [recargaBal, setRecargaBal] = useState(0)
   const [editar, setEditar] = useState<ProdutoTI | null>(null)
   const [mov, setMov] = useState<ProdutoTI | null>(null)
   const [hist, setHist] = useState<number | null>(null)
@@ -94,13 +96,17 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="botao" onClick={() => setModo('novo')}>+ Cadastrar produto</button>
           <button type="button" className="botao-sec" onClick={() => setModo('xml')}>📄 Importar XML da NF</button>
+          <button type="button" className="botao-sec" onClick={() => setModo('balanco')}>📋 Fazer balanço</button>
         </div>
       )}
       {(modo === 'novo' || editar) && <FormProduto atual={editar ?? undefined} fechar={() => { setModo(''); setEditar(null) }} feito={() => { setModo(''); setEditar(null); recarregar() }} />}
+      {modo === 'balanco' && <Balanco produtos={produtos} nomeClasse={nomeClasse} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); setRecargaBal((n) => n + 1) }} />}
+      {!modo && <HistoricoBalancos recarga={recargaBal} />}
       {modo === 'xml' && <XmlProdutos produtos={produtos} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
       {mov && <Movimento p={mov} fechar={() => setMov(null)} feito={() => { setMov(null); recarregar() }} />}
 
       {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
+      {modo !== 'balanco' && (<>
       {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map((p) => p.nome).join(', ')}</div>}
       <div className="campo" style={{ maxWidth: 420 }}><label htmlFor="pt-busca">Buscar produto</label>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -148,6 +154,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
           ))}
         </section>
       ))}
+      </>)}
     </>
   )
 }
