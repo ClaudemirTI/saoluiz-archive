@@ -66,7 +66,14 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const [mov, setMov] = useState<ProdutoTI | null>(null)
   const [hist, setHist] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
-  const lista = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie, p.ean].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
+  const [grupo, setGrupo] = useState('')
+  const buscados = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie, p.ean].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
+  const lista = buscados.filter((p) => !grupo || String(p.grupo_id ?? 'sem') === grupo)
+  // separados por grupo (Informática, Impressão, Frente de caixa…); "Sem grupo" por último
+  const grupos = [...new Set(buscados.map((p) => String(p.grupo_id ?? 'sem')))]
+    .map((g) => ({ id: g, nome: g === 'sem' ? 'Sem grupo' : nomeClasse(Number(g)) ?? 'Grupo', qtd: buscados.filter((p) => String(p.grupo_id ?? 'sem') === g).length }))
+    .sort((a, b) => (a.id === 'sem' ? 1 : b.id === 'sem' ? -1 : a.nome.localeCompare(b.nome, 'pt-BR')))
+  const blocos = grupos.filter((g) => !grupo || g.id === grupo).map((g) => ({ ...g, itens: lista.filter((p) => String(p.grupo_id ?? 'sem') === g.id).sort((a, b) => (nomeClasse(a.subgrupo_id) ?? '').localeCompare(nomeClasse(b.subgrupo_id) ?? '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')) }))
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [grande, setGrande] = useState('')
   useEffect(() => { linksFotos(produtos.map((p) => p.foto_path).filter(Boolean) as string[]).then(setUrls) }, [produtos])
@@ -92,9 +99,17 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
           <BotaoLerCodigo texto="📷" onLido={setBusca} />
         </div>
       </div>
-      {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : (
+      {grupos.length > 1 && (
+        <div className="abas-rolagem" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por grupo">
+          <button type="button" className={`nivel-btn${!grupo ? ' ativo' : ''}`} onClick={() => setGrupo('')}>Todos · {buscados.length}</button>
+          {grupos.map((g) => <button key={g.id} type="button" className={`nivel-btn${grupo === g.id ? ' ativo' : ''}`} onClick={() => setGrupo(grupo === g.id ? '' : g.id)}>{g.nome} · {g.qtd}</button>)}
+        </div>
+      )}
+      {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : blocos.map((b) => (
+        <section key={b.id} style={{ display: 'grid', gap: 8 }}>
+          <h3 className="grupo-titulo" style={{ margin: '6px 0 0' }}>📂 {b.nome} · {b.itens.length}</h3>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-          {lista.map((p) => (
+          {b.itens.map((p) => (
             <li key={p.id} className={`linha-tom ${!p.ativo ? '' : baixo(p) ? 'tom-recusa' : 'tom-ok'}`} style={{ display: 'grid', gap: 6, opacity: p.ativo ? 1 : 0.6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -111,7 +126,8 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
             </li>
           ))}
         </ul>
-      )}
+        </section>
+      ))}
     </>
   )
 }
