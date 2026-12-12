@@ -67,13 +67,22 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
   const [hist, setHist] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
   const [grupo, setGrupo] = useState('')
+  const [sub, setSub] = useState('')
   const buscados = produtos.filter((p) => !busca || [p.nome, p.marca, p.modelo, p.numero_serie, p.ean].some((v) => v && v.toLowerCase().includes(busca.toLowerCase())))
   const lista = buscados.filter((p) => !grupo || String(p.grupo_id ?? 'sem') === grupo)
   // separados por grupo (Informática, Impressão, Frente de caixa…); "Sem grupo" por último
   const grupos = [...new Set(buscados.map((p) => String(p.grupo_id ?? 'sem')))]
     .map((g) => ({ id: g, nome: g === 'sem' ? 'Sem grupo' : nomeClasse(Number(g)) ?? 'Grupo', qtd: buscados.filter((p) => String(p.grupo_id ?? 'sem') === g).length }))
     .sort((a, b) => (a.id === 'sem' ? 1 : b.id === 'sem' ? -1 : a.nome.localeCompare(b.nome, 'pt-BR')))
-  const blocos = grupos.filter((g) => !grupo || g.id === grupo).map((g) => ({ ...g, itens: lista.filter((p) => String(p.grupo_id ?? 'sem') === g.id).sort((a, b) => (nomeClasse(a.subgrupo_id) ?? '').localeCompare(nomeClasse(b.subgrupo_id) ?? '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')) }))
+  // dentro de cada grupo, os subgrupos (Mouse, Teclado, Cooler…); "Sem subgrupo" por último
+  const subsDe = (itens: ProdutoTI[]) => [...new Set(itens.map((p) => String(p.subgrupo_id ?? 'sem')))]
+    .map((id) => ({ id, nome: id === 'sem' ? 'Sem subgrupo' : nomeClasse(Number(id)) ?? 'Subgrupo', itens: itens.filter((p) => String(p.subgrupo_id ?? 'sem') === id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }))
+    .sort((a, b) => (a.id === 'sem' ? 1 : b.id === 'sem' ? -1 : a.nome.localeCompare(b.nome, 'pt-BR')))
+  const blocos = grupos.filter((g) => !grupo || g.id === grupo).map((g) => {
+    const itens = lista.filter((p) => String(p.grupo_id ?? 'sem') === g.id)
+    const subs = subsDe(itens)
+    return { ...g, itens, subs, mostrar: subs.filter((x) => !sub || x.id === sub) }
+  })
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [grande, setGrande] = useState('')
   useEffect(() => { linksFotos(produtos.map((p) => p.foto_path).filter(Boolean) as string[]).then(setUrls) }, [produtos])
@@ -102,14 +111,23 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
       {grupos.length > 1 && (
         <div className="abas-rolagem" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por grupo">
           <button type="button" className={`nivel-btn${!grupo ? ' ativo' : ''}`} onClick={() => setGrupo('')}>Todos · {buscados.length}</button>
-          {grupos.map((g) => <button key={g.id} type="button" className={`nivel-btn${grupo === g.id ? ' ativo' : ''}`} onClick={() => setGrupo(grupo === g.id ? '' : g.id)}>{g.nome} · {g.qtd}</button>)}
+          {grupos.map((g) => <button key={g.id} type="button" className={`nivel-btn${grupo === g.id ? ' ativo' : ''}`} onClick={() => { setGrupo(grupo === g.id ? '' : g.id); setSub('') }}>{g.nome} · {g.qtd}</button>)}
+        </div>
+      )}
+      {grupo && blocos[0] && blocos[0].subs.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingLeft: 10, borderLeft: '3px solid var(--acento)' }} role="group" aria-label="Filtrar por subgrupo">
+          <button type="button" className={`nivel-btn${!sub ? ' ativo' : ''}`} onClick={() => setSub('')}>Todo o grupo</button>
+          {blocos[0].subs.map((x) => <button key={x.id} type="button" className={`nivel-btn${sub === x.id ? ' ativo' : ''}`} onClick={() => setSub(sub === x.id ? '' : x.id)}>{x.nome} · {x.itens.length}</button>)}
         </div>
       )}
       {lista.length === 0 ? <p className="kpi-nota">{produtos.length ? 'Nada encontrado.' : 'Nenhum produto cadastrado ainda.'}</p> : blocos.map((b) => (
         <section key={b.id} style={{ display: 'grid', gap: 8 }}>
           <h3 className="grupo-titulo" style={{ margin: '6px 0 0' }}>📂 {b.nome} · {b.itens.length}</h3>
+          {b.mostrar.map((x) => (
+          <div key={x.id} style={{ display: 'grid', gap: 8, paddingLeft: 10, borderLeft: '3px solid var(--borda)' }}>
+          <h4 style={{ margin: '4px 0 0', fontSize: 15 }}>▸ {x.nome} · {x.itens.length}</h4>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-          {b.itens.map((p) => (
+          {x.itens.map((p) => (
             <li key={p.id} className={`linha-tom ${!p.ativo ? '' : baixo(p) ? 'tom-recusa' : 'tom-ok'}`} style={{ display: 'grid', gap: 6, opacity: p.ativo ? 1 : 0.6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -126,6 +144,8 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
             </li>
           ))}
         </ul>
+          </div>
+          ))}
         </section>
       ))}
     </>
