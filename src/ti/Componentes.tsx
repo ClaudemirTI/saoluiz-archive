@@ -89,6 +89,7 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
 
   const [removendo, setRemovendo] = useState<Peca | null>(null)
   const [motivo, setMotivo] = useState('')
+  const [editando, setEditando] = useState<Peca | null>(null)
   async function remover(destino: 'lixo' | 'estoque') {
     if (simulando || !removendo) return
     const { error } = await supabase.rpc('ti_trocar_peca', { p_equipamento: equipamento, p_sai: removendo.id, p_entra: null, p_chamado: null, p_motivo: motivo, p_destino: destino })
@@ -119,7 +120,19 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
               <li key={p.id}>{TIPOS_PECA[p.tipo]?.icone} {nomePeca(p)}{p.numero_serie ? ` · série ${p.numero_serie}` : ''} <span className="kpi-nota">· desde {new Date(p.instalado_em).toLocaleDateString('pt-BR')}{p.instalado_chamado_id ? ` (chamado #${p.instalado_chamado_id})` : ''}</span>{' '}
                 {p.exclusao_pedida_em ? <span className="etiqueta" style={{ marginLeft: 4 }}>⏳ exclusão pendente</span> : (<>
                 <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setRemovendo(p); setMotivo('') }}>Retirar</button>{' '}
-                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setExcluindo(p); setMotivoEx('') }}>🗑️ Excluir</button></>)}</li>
+                <button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setExcluindo(p); setMotivoEx('') }}>🗑️ Excluir</button>
+                {master && <>{' '}<button type="button" className="botao-sec" style={{ height: 32, padding: '0 10px' }} onClick={() => { setEditando(p); setNovo(false) }}>✏️ Editar</button></>}</>)}
+                {editando?.id === p.id && (
+                  <div className="linha-tom" style={{ marginTop: 8 }}>
+                    <strong>✏️ Editar peça</strong>
+                    <FormPeca atual={p} comQtd={false} fechar={() => setEditando(null)} salvar={async (d) => {
+                      if (simulando) return 'Modo "Ver como": nada é gravado.'
+                      const { error } = await supabase.rpc('ti_editar_peca', { p_id: p.id, p_tipo: d.tipo, p_marca: d.marca, p_modelo: d.modelo, p_capacidade_gb: d.capacidade_gb, p_descricao: d.descricao, p_numero_serie: d.numero_serie })
+                      if (error) return 'Não foi possível salvar.'
+                      setEditando(null); recarregarPecas(); return ''
+                    }} />
+                  </div>
+                )}</li>
             ))}
           </ul>
         </details>
@@ -174,12 +187,14 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
 
 type DadosPeca = { tipo: string; marca: string | null; modelo: string | null; capacidade_gb: number | null; descricao: string | null; numero_serie: string | null; produto_id?: number | null }
 
-function FormPeca({ fechar, salvar, tipoInicial, comQtd = true, produtos }: {
-  fechar: () => void; salvar: (d: DadosPeca, qtd: number) => Promise<string>; tipoInicial?: string; comQtd?: boolean
+function FormPeca({ fechar, salvar, tipoInicial, comQtd = true, produtos, atual }: {
+  fechar: () => void; salvar: (d: DadosPeca, qtd: number) => Promise<string>; tipoInicial?: string; comQtd?: boolean; atual?: Peca
   produtos?: { id: number; nome: string; marca: string | null; modelo: string | null; quantidade: number }[]
 }) {
   const { simulando } = useAuth()
-  const [f, setF] = useState({ tipo: tipoInicial ?? 'memoria', marca: '', modelo: '', cap: '', descricao: '', serie: '', qtd: '1', produto: '' })
+  const [f, setF] = useState(atual
+    ? { tipo: atual.tipo, marca: atual.marca ?? '', modelo: atual.modelo ?? '', cap: atual.capacidade_gb != null ? String(atual.capacidade_gb).replace('.', ',') : '', descricao: atual.descricao ?? '', serie: atual.numero_serie ?? '', qtd: '1', produto: '' }
+    : { tipo: tipoInicial ?? 'memoria', marca: '', modelo: '', cap: '', descricao: '', serie: '', qtd: '1', produto: '' })
   const [erro, setErro] = useState('')
   async function enviar(e: FormEvent) {
     e.preventDefault()

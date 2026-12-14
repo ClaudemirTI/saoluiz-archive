@@ -1,0 +1,3 @@
+-- Editar peça de "O que tem nele" (só master). Aplicada pelo painel.
+-- Função ti_editar_peca(p_id, p_tipo, p_marca, p_modelo, p_capacidade_gb, p_descricao, p_numero_serie):
+--   só sou_master(); peça ativa; atualiza os campos e registra o "antes" em atividades (editou_peca).
