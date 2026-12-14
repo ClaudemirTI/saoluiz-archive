@@ -12,7 +12,15 @@ export interface Peca {
 export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: boolean }> = {
   memoria: { nome: 'Memória', icone: '🧠', gb: true }, armazenamento: { nome: 'Armazenamento (SSD/HD)', icone: '💾', gb: true },
   processador: { nome: 'Processador', icone: '⚙️' }, fonte: { nome: 'Fonte', icone: '🔌' }, placa_mae: { nome: 'Placa-mãe', icone: '🔲' },
-  rede: { nome: 'Rede / Wi-Fi', icone: '📶' }, monitor: { nome: 'Monitor', icone: '🖥️' }, teclado: { nome: 'Teclado', icone: '⌨️' }, mouse: { nome: 'Mouse', icone: '🖱️' }, leitor: { nome: 'Leitor de código de barras', icone: '🔦' }, outro: { nome: 'Outro', icone: '🧩' },
+  rede: { nome: 'Rede / Wi-Fi', icone: '📶' }, monitor: { nome: 'Monitor', icone: '🖥️' }, teclado: { nome: 'Teclado', icone: '⌨️' }, mouse: { nome: 'Mouse', icone: '🖱️' }, leitor: { nome: 'Leitor de código de barras', icone: '🔦' },
+  nobreak: { nome: 'Nobreak', icone: '🔋' }, mikrotik: { nome: 'MikroTik', icone: '🛜' }, filtro_linha: { nome: 'Filtro de linha', icone: '🔌' },
+  // tudo o que existe no cadastro de equipamentos também pode ser peça/acessório de outro equipamento
+  computador: { nome: 'Computador', icone: '🖥️' }, notebook: { nome: 'Notebook', icone: '💻' }, impressora: { nome: 'Impressora', icone: '🖨️' },
+  impressora_etiqueta: { nome: 'Impressora de etiqueta', icone: '🏷️' }, pdv: { nome: 'PDV / caixa', icone: '🧾' }, balanca: { nome: 'Balança', icone: '⚖️' },
+  coletor: { nome: 'Coletor', icone: '📟' }, celular: { nome: 'Celular', icone: '📱' }, tablet: { nome: 'Tablet', icone: '📱' }, camera: { nome: 'Câmera', icone: '📷' },
+  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' },
+  servidor: { nome: 'Servidor', icone: '🗄️' }, relogio_ponto: { nome: 'Relógio ponto', icone: '⏰' },
+  outro: { nome: 'Outro', icone: '🧩' },
 }
 const gb = (n: number) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
 export const nomePeca = (p: Pick<Peca, 'marca' | 'modelo' | 'capacidade_gb' | 'descricao'>) =>
