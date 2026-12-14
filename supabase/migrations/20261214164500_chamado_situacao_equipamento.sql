@@ -1,0 +1,5 @@
+-- Chamado aberto (ou reaberto) → equipamento "Em uso" passa para "Em manutenção" (histórico: "Chamado #N aberto").
+-- Chamado resolvido e aprovado pelo master, ou cancelado → volta para "Em uso", se não tiver outro chamado aberto
+-- e não estiver num terceiro (aí precisa do "Retornou"). Aplicada pelo painel; também passou para manutenção
+-- os equipamentos em uso que já tinham chamado aberto (balança 903960, chamado #1).
+-- Gatilho chamados_situacao_equipamento → função public.chamado_situacao_equipamento().
