@@ -18,7 +18,7 @@ export const TIPOS_PECA: Record<string, { nome: string; icone: string; gb?: bool
   computador: { nome: 'Computador', icone: '🖥️' }, notebook: { nome: 'Notebook', icone: '💻' }, impressora: { nome: 'Impressora', icone: '🖨️' },
   impressora_etiqueta: { nome: 'Impressora de etiqueta', icone: '🏷️' }, pdv: { nome: 'PDV / caixa', icone: '🧾' }, balanca: { nome: 'Balança', icone: '⚖️' },
   coletor: { nome: 'Coletor', icone: '📟' }, celular: { nome: 'Celular', icone: '📱' }, tablet: { nome: 'Tablet', icone: '📱' }, camera: { nome: 'Câmera', icone: '📷' },
-  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' },
+  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' }, rack: { nome: 'Rack de rede', icone: '🗃️' },
   servidor: { nome: 'Servidor', icone: '🗄️' }, relogio_ponto: { nome: 'Relógio ponto', icone: '⏰' },
   outro: { nome: 'Outro', icone: '🧩' },
 }

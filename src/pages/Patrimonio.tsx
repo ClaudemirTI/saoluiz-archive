@@ -34,7 +34,7 @@ export const TIPOS: Record<string, { nome: string; icone: string }> = {
   impressora: { nome: 'Impressora', icone: '🖨️' }, impressora_etiqueta: { nome: 'Impressora de etiqueta', icone: '🏷️' },
   pdv: { nome: 'PDV / caixa', icone: '🧾' }, balanca: { nome: 'Balança', icone: '⚖️' }, coletor: { nome: 'Coletor', icone: '📟' },
   celular: { nome: 'Celular', icone: '📱' }, tablet: { nome: 'Tablet', icone: '📱' }, camera: { nome: 'Câmera', icone: '📷' },
-  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' },
+  dvr: { nome: 'DVR / NVR', icone: '📼' }, roteador: { nome: 'Roteador / Wi-Fi', icone: '📶' }, switch: { nome: 'Switch', icone: '🔀' }, rack: { nome: 'Rack de rede', icone: '🗃️' },
   nobreak: { nome: 'Nobreak', icone: '🔋' }, mikrotik: { nome: 'MikroTik', icone: '🛜' }, filtro_linha: { nome: 'Filtro de linha', icone: '🔌' }, servidor: { nome: 'Servidor', icone: '🗄️' }, leitor: { nome: 'Leitor de código', icone: '🔦' },
   relogio_ponto: { nome: 'Relógio ponto', icone: '⏰' }, outro: { nome: 'Outro', icone: '📦' },
 }

@@ -11,7 +11,7 @@ interface Equip {
 interface Tec { nome: string; empresa: string | null; telefone: string | null }
 const TIPO: Record<string, string> = {
   computador: 'Computador', notebook: 'Notebook', monitor: 'Monitor', impressora: 'Impressora', impressora_etiqueta: 'Impressora de etiqueta', pdv: 'PDV / caixa',
-  balanca: 'Balança', coletor: 'Coletor', celular: 'Celular', tablet: 'Tablet', camera: 'Câmera', dvr: 'DVR', roteador: 'Roteador', switch: 'Switch',
+  balanca: 'Balança', coletor: 'Coletor', celular: 'Celular', tablet: 'Tablet', camera: 'Câmera', dvr: 'DVR', roteador: 'Roteador', switch: 'Switch', rack: 'Rack de rede',
   nobreak: 'Nobreak', mikrotik: 'MikroTik', filtro_linha: 'Filtro de linha', servidor: 'Servidor', leitor: 'Leitor', relogio_ponto: 'Relógio ponto', outro: 'Outro',
 }
 const COR_PRIO: Record<string, string> = { Baixa: '#2f7d32', Média: '#b7791f', Alta: '#d9480f', Urgente: '#c8102e' }
