@@ -33,10 +33,24 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+// envio: pela função da Vercel em São Paulo (a KingHost recusa SMTP vindo de fora do Brasil)
+async function ponte<T>(corpo: Record<string, unknown>): Promise<T> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error('Faça login de novo.')
+  let r: Response
+  try { r = await fetch('/api/email-enviar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(corpo) }) }
+  catch { throw new Error('Sem conexão com o servidor de envio.') }
+  if (r.status === 413) throw new Error('Anexos grandes demais: o limite é de uns 3 MB por envio.')
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok || j?.erro) throw new Error(j?.erro ?? 'Não foi possível enviar.')
+  return j as T
+}
+
 // provedores mais comuns: preenche servidor e porta
 const PROVEDORES: Record<string, { nome: string; imap: string; imapPorta: number; smtp: string; smtpPorta: number; dica?: string }> = {
   gmail: { nome: 'Gmail / Google Workspace', imap: 'imap.gmail.com', imapPorta: 993, smtp: 'smtp.gmail.com', smtpPorta: 465, dica: 'No Google é preciso usar uma "senha de app" (Conta Google → Segurança → Senhas de app), não a senha normal.' },
-  kinghost: { nome: 'KingHost (uni5.net)', imap: 'imap.uni5.net', imapPorta: 993, smtp: 'smtpi.uni5.net', smtpPorta: 465, dica: 'Na KingHost o envio pelo Archive usa o smtpi.uni5.net (o "i" é o servidor que aceita conexões de fora do Brasil).' },
+  kinghost: { nome: 'KingHost (uni5.net)', imap: 'imap.uni5.net', imapPorta: 993, smtp: 'smtp.uni5.net', smtpPorta: 587, dica: 'No servidor de saída use o mesmo do Thunderbird (ex.: smtp.seudominio.com.br, porta 587).' },
   locaweb: { nome: 'Locaweb', imap: 'email-ssl.com.br', imapPorta: 993, smtp: 'email-ssl.com.br', smtpPorta: 465 },
   outro: { nome: 'Outro (copiar do Thunderbird)', imap: '', imapPorta: 993, smtp: '', smtpPorta: 465, dica: 'No Thunderbird: Configurações da conta → Servidor (entrada, IMAP) e Servidor de saída (SMTP). Use as portas com SSL/TLS: 993 e 465.' },
 }
@@ -70,9 +84,12 @@ function FormConta({ atual, fechar, feito }: { atual?: Conta; fechar: () => void
     setF((x) => ({ ...x, senha: '' }))
     // testa a conexão logo depois de salvar
     try {
-      const t = await chamar<{ imap: string; smtp: string }>({ acao: 'testar', conta: data })
+      await chamar<{ imap: string }>({ acao: 'testar', conta: data })
+      if (f.smtp_host.trim()) {
+        const t = await ponte<{ ok: boolean; erro?: string }>({ acao: 'testar', conta: data }).catch((e) => ({ ok: false, erro: (e as Error).message }))
+        if (!t.ok) { setSalvando(false); setMsg({ tipo: 'erro', texto: `Leitura OK, mas o envio falhou: ${t.erro}` }); return }
+      }
       setSalvando(false)
-      if (t.smtp !== 'ok' && t.smtp !== 'sem SMTP') { setMsg({ tipo: 'erro', texto: `Leitura OK, mas o envio falhou: ${t.smtp}` }); return }
       feito(Number(data))
     } catch (err) { setSalvando(false); setMsg({ tipo: 'erro', texto: `Conta salva, mas a conexão falhou: ${(err as Error).message}` }) }
   }
@@ -102,7 +119,7 @@ function FormConta({ atual, fechar, feito }: { atual?: Conta; fechar: () => void
         <div className="campo"><label htmlFor="em-smtp">Servidor de saída (SMTP)</label><input id="em-smtp" value={f.smtp_host} onChange={(e) => muda('smtp_host', e.target.value)} placeholder="smtp.seudominio.com.br" /></div>
         <div className="campo" style={{ maxWidth: 110 }}><label htmlFor="em-smtp-p">Porta</label><input id="em-smtp-p" inputMode="numeric" value={f.smtp_porta} onChange={(e) => { muda('smtp_porta', e.target.value); muda('smtp_seguro', e.target.value !== '587') }} /></div>
       </div>
-      <p className="kpi-nota">🔒 A senha vai cifrada para o servidor do Archive e não aparece para ninguém, nem para o master. Use as portas com SSL: 993 para entrada e 465 para envio (a 587 pode ser bloqueada).</p>
+      <p className="kpi-nota">🔒 A senha vai cifrada para o servidor do Archive e não aparece para ninguém, nem para o master. Entrada: porta 993 (SSL). Envio: a mesma configuração do Thunderbird (porta 587 ou 465).</p>
       {msg && <div className={msg.tipo === 'erro' ? 'aviso-alerta' : 'linha-tom tom-ok'}>{msg.texto}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="submit" className="botao" disabled={salvando}>{salvando ? 'Salvando e testando…' : 'Salvar e testar'}</button>
@@ -129,9 +146,9 @@ function Escrever({ conta, inicial, fechar, enviado }: { conta: Conta; inicial: 
   async function enviar(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
     if (!r.para.trim()) { setMsg('Informe o destinatário.'); return }
-    if (total > 15 * 1024 * 1024) { setMsg('Anexos acima de 15 MB. Tire algum.'); return }
+    if (total > 3 * 1024 * 1024) { setMsg('Anexos acima de 3 MB no total. Tire algum (ou mande um link).'); return }
     setEnviando(true)
-    try { await chamar({ acao: 'enviar', conta: conta.id, para: r.para, cc: r.cc, assunto: r.assunto, texto: r.texto, emResposta: r.emResposta, anexos: r.anexos.map(({ nome, tipo, base64 }) => ({ nome, tipo, base64 })) }); enviado() }
+    try { await ponte({ acao: 'enviar', conta: conta.id, para: r.para, cc: r.cc, assunto: r.assunto, texto: r.texto, emResposta: r.emResposta, anexos: r.anexos.map(({ nome, tipo, base64 }) => ({ nome, tipo, base64 })) }); enviado() }
     catch (err) { setMsg((err as Error).message) }
     setEnviando(false)
   }

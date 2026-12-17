@@ -23,6 +23,21 @@ const POR_PAGINA = 30;
 // SSL direto só nas portas 993 (IMAP) e 465 (SMTP); nas outras (143, 587) começa sem e sobe para TLS (STARTTLS)
 const imapSeguro = (c: Cred) => c.imap_porta === 993;
 const smtpSeguro = (c: Cred) => (c.smtp_porta ?? 465) === 465;
+// alguns provedores (ex.: KingHost) só aceitam AUTH LOGIN; tenta LOGIN e depois PLAIN
+async function comSmtp<T>(c: Cred, fazer: (t: ReturnType<typeof nodemailer.createTransport>) => Promise<T>): Promise<T> {
+  let ultimo: unknown;
+  for (const authMethod of ["LOGIN", "PLAIN"]) {
+    const t = nodemailer.createTransport({
+      host: c.smtp_host!, port: c.smtp_porta ?? 465, secure: smtpSeguro(c), authMethod,
+      auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
+    });
+    try { return await fazer(t); } catch (e) {
+      ultimo = e; console.error("smtp", authMethod, detalhe(e));
+      if ((e as { code?: string })?.code !== "EAUTH") throw e;
+    } finally { t.close(); }
+  }
+  throw ultimo;
+}
 
 function imap(c: Cred) {
   return new ImapFlow({
@@ -82,6 +97,17 @@ Deno.serve(async (req: Request) => {
   const c = (credRows as Cred[] | null)?.[0];
   if (credErr || !c) return json({ erro: "Conta de e-mail não encontrada." }, 404);
 
+  // ponte de envio: a função da Vercel em São Paulo pede os dados de envio (a KingHost recusa SMTP vindo de fora do Brasil).
+  // Exige a chave combinada EMAIL_PONTE_CHAVE (Supabase e Vercel) além do login da própria pessoa.
+  if (acao === "ponte") {
+    const esperada = Deno.env.get("EMAIL_PONTE_CHAVE") ?? "";
+    const veio = req.headers.get("x-ponte-chave") ?? "";
+    let igual = esperada.length >= 16 && veio.length === esperada.length;
+    for (let i = 0; i < esperada.length && i < veio.length; i++) igual = igual && esperada.charCodeAt(i) === veio.charCodeAt(i);
+    if (!igual) return json({ erro: "Ponte de envio não autorizada." }, 403);
+    return json({ cred: c });
+  }
+
   const pasta = String(b.pasta ?? "INBOX");
   const uid = b.uid != null ? String(b.uid) : "";
 
@@ -100,11 +126,7 @@ Deno.serve(async (req: Request) => {
       attachments: anexos,
     };
     try {
-      const t = nodemailer.createTransport({
-        host: c.smtp_host, port: c.smtp_porta ?? 465, secure: smtpSeguro(c),
-        auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
-      });
-      await t.sendMail(msg);
+      await comSmtp(c, (t) => t.sendMail(msg));
     } catch (e) {
       console.error("smtp", detalhe(e));
       return json({ erro: `Não enviado: ${erroAmigavel(e)}` }, 502);
@@ -131,13 +153,8 @@ Deno.serve(async (req: Request) => {
   }
   try {
     if (acao === "testar") {
-      let smtp = "sem SMTP";
-      if (c.smtp_host) {
-        try {
-          await nodemailer.createTransport({ host: c.smtp_host, port: c.smtp_porta ?? 465, secure: smtpSeguro(c), auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000 }).verify();
-          smtp = "ok";
-        } catch (e) { console.error("smtp verify", detalhe(e)); smtp = erroAmigavel(e); }
-      }
+      // o envio é testado pela ponte da Vercel (São Paulo)
+      const smtp = "pela ponte";
       return json({ ok: true, imap: "ok", smtp });
     }
 
