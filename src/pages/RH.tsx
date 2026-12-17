@@ -389,6 +389,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
   const empresasUsadas = empresas.filter((e) => lista.some((c) => c.empresa_id === e.id))
   const faltaLoja = [...lojasUsadas.filter((f) => !f.endereco || !f.cnpj).map((f) => `${f.codigo} · ${f.nome}`), ...empresasUsadas.filter((e) => !e.cidade || !e.endereco).map((e) => e.razao_social)]
   const [editEmp, setEditEmp] = useState<EmpresaRH | null>(null)
+  const [horario, setHorario] = useState<number | 'lote' | null>(null)
   async function salvarEmpresa(e: FormEvent) {
     e.preventDefault()
     if (!editEmp || simulando) return
@@ -415,7 +416,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
     <>
       {faltaLoja.length > 0 && (
         <div className="aviso aviso-alerta">
-          ⚠️ Falta cidade, endereço ou CNPJ de: {faltaLoja.join(', ')}. No termo esses campos saem em branco. Complete abaixo em "Dados das empresas".
+          ⚠️ Falta cidade, endereço ou CNPJ de: {faltaLoja.join(', ')}. No termo esses campos saem em branco. Complete logo abaixo.
         </div>
       )}
       {empresasUsadas.length > 0 && (
@@ -481,13 +482,21 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
           <div className="campo curto"><label htmlFor="tm-data">Data do termo (rodapé)</label><input id="tm-data" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
         </div>
         <p className="kpi-nota">{data ? `O termo sai com a data de ${new Date(`${data}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Sem data escolhida, o termo sai com "____ de ______________ de ______" para preencher à mão.'}{data && <> <button type="button" className="link-linha" onClick={() => setData('')}>limpar data</button></>}</p>
-        <button type="button" className="botao" disabled={!vis.length} onClick={() => setImprimir(vis)} style={{ justifySelf: 'start' }}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.length})</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="botao" disabled={!vis.length} onClick={() => setImprimir(vis)}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.length})</button>
+          <button type="button" className="botao-sec" disabled={!vis.length} onClick={() => setHorario('lote')}>🕒 Horário para os da lista</button>
+        </div>
       </section>
+      {horario === 'lote' && <FormHorario titulo={`🕒 Horário para ${vis.length} colaborador(es) da lista`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {vis.map((c) => (
           <li key={c.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span><strong>{c.nome}</strong><br /><span className="kpi-nota">{[c.cargo, c.setor].filter(Boolean).join(' · ')}{[!c.cpf && 'sem CPF', !c.ctps && 'sem CTPS', !c.admissao && 'sem admissão', c.salario == null && 'sem salário', !c.turno && 'horário em branco'].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
-            <button type="button" className="botao-sec" onClick={() => setImprimir([c])}>🖨️ Imprimir</button>
+            <span><strong>{c.nome}</strong><br /><span className="kpi-nota">{[c.cargo, c.setor, c.turno && `${c.turno}${c.dias_trabalho ? ` (${c.dias_trabalho})` : ''}`].filter(Boolean).join(' · ')}{[!c.cpf && 'sem CPF', !c.ctps && 'sem CTPS', !c.admissao && 'sem admissão', c.salario == null && 'sem salário', !c.turno && 'horário em branco'].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
+            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="botao-sec" onClick={() => setHorario(horario === c.id ? null : c.id)}>🕒 Turno e dias</button>
+              <button type="button" className="botao-sec" onClick={() => setImprimir([c])}>🖨️ Imprimir</button>
+            </span>
+            {horario === c.id && <div style={{ flexBasis: '100%' }}><FormHorario titulo={`🕒 ${c.nome}`} lote={[c]} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} /></div>}
           </li>
         ))}
       </ul>
@@ -504,5 +513,53 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
         document.body,
       )}
     </>
+  )
+}
+
+// Turno, dias de trabalho/repouso e horários (cláusula quarta do termo): um colaborador ou todos da lista
+const CAMPOS_HORARIO = ['turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] as const
+type CampoHorario = typeof CAMPOS_HORARIO[number]
+function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Colaborador[]; fechar: () => void; feito: () => void }) {
+  const { simulando } = useAuth()
+  const um = lote.length === 1 ? lote[0] : null
+  const [f, setF] = useState<Record<CampoHorario, string>>(() => Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, um?.[k] ?? ''])) as Record<CampoHorario, string>)
+  const [soVazios, setSoVazios] = useState(true)
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const hora = (v: string) => !v.trim() || /^([01]?\d|2[0-3])[:h]?[0-5]\d$/.test(v.trim())
+  const fmtHora = (v: string) => { const m = v.trim().match(/^(\d{1,2})[:h]?(\d{2})$/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : v.trim() }
+  const campo = (k: CampoHorario, rot: string, ph: string, curto = false) => (
+    <div className={`campo${curto ? ' curto' : ''}`}><label htmlFor={`hr-${k}-${um?.id ?? 'lote'}`}>{rot}</label>
+      <input id={`hr-${k}-${um?.id ?? 'lote'}`} value={f[k]} placeholder={ph} inputMode={curto ? 'numeric' : undefined} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>
+  )
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
+    const horas: CampoHorario[] = ['entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim']
+    if (horas.some((k) => !hora(f[k]))) { setErro('Horário inválido. Use o formato 07:00.'); return }
+    const dados = Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, horas.includes(k) ? (f[k].trim() ? fmtHora(f[k]) : null) : (f[k].trim() || null)]))
+    const alvo = um ? lote : soVazios ? lote.filter((c) => !c.turno && !c.dias_trabalho) : lote
+    if (!um && !CAMPOS_HORARIO.some((k) => f[k].trim())) { setErro('Preencha pelo menos um campo.'); return }
+    if (!alvo.length) { setErro('Todos da lista já têm horário. Desmarque "só para quem está sem horário" para trocar de todos.'); return }
+    setSalvando(true); setErro('')
+    // no lote, campo em branco não apaga o que a pessoa já tem
+    const atualizar = um ? dados : Object.fromEntries(Object.entries(dados).filter(([, v]) => v != null))
+    const { error } = await supabase.from('rh_colaboradores').update(atualizar).in('id', alvo.map((c) => c.id))
+    setSalvando(false)
+    if (error) { setErro('Não foi possível salvar.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={salvar} noValidate style={{ border: '2px solid var(--acento)', marginTop: 6 }}>
+      <h3 style={{ margin: 0 }}>{titulo}</h3>
+      <div className="form-linha">{campo('turno', 'Turno', 'Ex.: Manhã')}</div>
+      <div className="form-linha">{campo('dias_trabalho', 'Dias de trabalho', 'Ex.: segunda a sexta')}{campo('dias_repouso', 'Dias de repouso', 'Ex.: sábado e domingo')}</div>
+      <div className="form-linha">{campo('entrada', 'Entrada', '07:00', true)}{campo('intervalo_inicio', 'Intervalo das', '11:00', true)}{campo('intervalo_fim', 'às', '12:00', true)}{campo('saida', 'Saída', '16:24', true)}</div>
+      <div className="form-linha">{campo('domingo_inicio', 'Domingos das', '07:00', true)}{campo('domingo_fim', 'às', '13:00', true)}</div>
+      {!um && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={soVazios} onChange={(e) => setSoVazios(e.target.checked)} /> Só para quem está sem horário ({lote.filter((c) => !c.turno && !c.dias_trabalho).length} de {lote.length})</label>}
+      <p className="kpi-nota">{um ? 'Campo em branco sai no termo com a linha para preencher à mão.' : 'Campo em branco não muda o que cada um já tem.'}</p>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="botao" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button><button type="button" className="botao-sec" onClick={fechar}>Cancelar</button></div>
+    </form>
   )
 }
