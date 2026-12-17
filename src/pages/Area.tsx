@@ -12,6 +12,7 @@ import Patrimonio from './Patrimonio'
 import Diretoria from './Diretoria'
 import TI from './TI'
 import Correspondencia from './Correspondencia'
+import RH from './RH'
 
 export default function Area() {
   const { id } = useParams()
@@ -21,6 +22,7 @@ export default function Area() {
   if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
   if (area.id === 'loja') return <Loja />
   if (area.id === 'correspondencia') return <Correspondencia />
+  if (area.id === 'rh') return <RH />
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'chamados') return <Chamados />
   if (area.id === 'ti') {

@@ -100,10 +100,10 @@ export const AREAS: Area[] = [
     id: 'rh',
     nome: 'Recursos Humanos',
     grupo: 'Administrativo',
-    resumo: 'Vagas, treinamentos e desenvolvimento',
+    resumo: 'Colaboradores e documentos (termo aditivo 5x2)',
     previsto: ['Vagas abertas e candidatos', 'Treinamentos e integração de novos colaboradores', 'Avaliações e feedbacks'],
     icone: 'M16 19c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19c0-1.9-1.3-3.5-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
-    pronta: false,
+    pronta: true,
   },
   {
     id: 'dp',
