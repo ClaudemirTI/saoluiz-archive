@@ -9,6 +9,8 @@ import { linhasDoPdf, lerRelatorio, empresaDoRelatorio, detectarTipo, type ItemL
 import { lerEscalaHtml, ehEscalaHtml } from '../rh/escalaHtml'
 
 // Recursos Humanos: cadastro de colaboradores (importado da folha) e termo aditivo 5x2 preenchido sozinho.
+// pendente: entrou pela escala e ainda não veio nos relatórios da folha (sem matrícula e sem CPF)
+const pendente = (c: { matricula?: string | null; cpf: string | null }) => !c.matricula && !c.cpf
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const hojeISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
 function cpfValido(c: string) {
@@ -164,7 +166,9 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
   const [modo, setModo] = useState<'' | 'importar' | 'novo' | number>('')
   const nomeF = (id: number | null) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : 'Sem loja' }
   const b = semAcento(busca)
-  const vis = lista.filter((c) => (!loja || (loja === '__sem' ? !lotacaoDe(c) : lotacaoDe(c) === loja)) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
+  const [soPend, setSoPend] = useState(false)
+  const nPend = lista.filter(pendente).length
+  const vis = lista.filter((c) => (!soPend || pendente(c)) && (!loja || (loja === '__sem' ? !lotacaoDe(c) : lotacaoDe(c) === loja)) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
   const editando = typeof modo === 'number' ? lista.find((c) => c.id === modo) : undefined
   return (
     <>
@@ -182,12 +186,13 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
           </select></div>
         <FiltroSetorCargo lista={lista} setor={setor} setSetor={setSetor} cargo={cargo} setCargo={setCargo} id="rh" />
       </div>
+      {nPend > 0 && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={soPend} onChange={(e) => setSoPend(e.target.checked)} /> ⏳ Só os pendentes ({nPend}): vieram da escala e ainda não têm matrícula nem CPF</label>}
       {lista.length === 0 ? <div className="cartao"><p>Nenhum colaborador ainda. Use <strong>📥 Importar planilha</strong> com as listas da folha: cargos e salários, CPF, CTPS e admissão.</p></div> : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
           {vis.map((c) => (
             <li key={c.id} className={`linha-tom${c.ativo ? '' : ' tom-recusa'}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <span>
-                <strong>{c.nome}</strong>{!c.ativo && ' · inativo'}<br />
+                <strong>{c.nome}</strong>{!c.ativo && ' · inativo'}{pendente(c) && <span className="aviso-alerta" style={{ marginLeft: 6, padding: '1px 6px', fontSize: 12 }}>⏳ pendente</span>}<br />
                 <span className="kpi-nota">{[c.matricula && `mat. ${c.matricula}`, c.cargo, c.setor, nomeLotacao(c, filiais, empresas) ?? 'sem loja', !c.lotacao_empresa && empresas.find((e) => e.id === c.empresa_id) ? `empresa ${empresas.find((e) => e.id === c.empresa_id)!.razao_social}` : null].filter(Boolean).join(' · ')} · {c.cpf ? `CPF ${cpfFmt(c.cpf)}` : 'sem CPF'}{c.salario != null ? ` · ${brl(Number(c.salario))}` : ''}</span>
               </span>
               <button type="button" className="botao-sec" onClick={() => setModo(c.id)}>✏️ Editar</button>
@@ -373,7 +378,6 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     const porMatric = r.matricula ? lista.filter((c) => c.matricula === r.matricula && (empresaId == null || c.empresa_id == null || c.empresa_id === empresaId)) : []
     const candidatos = porMatric.length ? porMatric : r.cpf && lista.some((c) => c.cpf === r.cpf) ? lista.filter((c) => c.cpf === r.cpf) : porNome.get(chaveNome(nome)) ?? []
     if (candidatos.length > 1) return { ok: false, erro: `${candidatos.length} colaboradores com este nome — use a coluna de matrícula`, nome, existe: true }
-    if (escalaHtml && !candidatos[0]) return { ok: false, erro: 'não está no cadastro (confira o nome)', nome, existe: false }
     if (candidatos[0]) dados.id = candidatos[0].id
     const resumo = tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
@@ -409,7 +413,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       </div>
       <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {tipo === 'escala' ? 'setor, turno, dias e horários' : TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
       <input type="file" accept={tipo === 'escala' ? '.html,.htm,.pdf,.xlsx,.csv' : '.pdf,.xlsx,.csv'} onChange={(e) => { const a = e.target.files?.[0]; if (a) ler(a); e.target.value = '' }} />
-      {tipo === 'escala' && !tabela && <p className="kpi-nota">🗓️ Da escala semanal, use o arquivo <strong>.html</strong> baixado no sistema de Escalas (botão de imprimir a escala). Cada setor e loja vem num arquivo; importe um de cada vez. Só quem já está no cadastro é atualizado.</p>}
+      {tipo === 'escala' && !tabela && <p className="kpi-nota">🗓️ Da escala semanal, use o arquivo <strong>.html</strong> baixado no sistema de Escalas (botão de imprimir a escala). Cada setor e loja vem num arquivo; importe um de cada vez. Quem não está no cadastro entra como <strong>⏳ pendente</strong> (sem matrícula e CPF) e é completado quando vier nos relatórios da folha.</p>}
       {escalaHtml && <div className="linha-tom"><strong>🗓️ {escalaHtml.titulo}</strong> · {escalaHtml.periodo} · {escalaHtml.total} colaborador(es). A ligação é pelo nome; os dias vêm das folgas da semana.</div>}
       {pdf && <div className="linha-tom"><strong>📄 Relatório da folha · {pdf.empresa.razao_social ?? 'empresa não identificada'}</strong>{pdf.empresa.cnpj ? ` · CNPJ ${pdf.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}` : ''} · {pdf.itens.length} colaborador(es). A ligação é pela matrícula.</div>}
       {msg && <div className={`aviso ${msg.tipo === 'erro' ? 'aviso-erro' : 'aviso-ok'}`}>{msg.texto}</div>}
@@ -439,7 +443,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, maxHeight: 340, overflow: 'auto' }}>
             {linhas.map((l, i) => (
               <li key={i} className={`linha-tom ${l.ok ? (l.existe ? 'tom-ok' : 'tom-espera') : 'tom-recusa'}`} style={{ fontSize: 14 }}>
-                {l.ok ? (l.existe ? '✔' : '＋') : '✖'} {l.nome}{l.ok ? ` · ${l.resumo}${l.existe ? '' : ' · novo'}` : ` · ${l.erro}`}
+                {l.ok ? (l.existe ? '✔' : '＋') : '✖'} {l.nome}{l.ok ? ` · ${l.resumo}${l.existe ? '' : escalaHtml ? ' · ⏳ não está no cadastro: entra como pendente' : ' · novo'}` : ` · ${l.erro}`}
               </li>
             ))}
           </ul>
