@@ -1,0 +1,5 @@
+-- RH: relatórios da folha em PDF vêm por empresa (ex.: 0052 SANTOS E VENDRAMINI LTDA - EPP). Aplicada pelo painel.
+-- Tabela rh_empresas (codigo, razao_social, cnpj único, cidade, endereco; RLS só RH/master).
+-- rh_colaboradores.empresa_id; matrícula única por empresa (índice rh_colaboradores_empresa_matricula_uk).
+-- rh_importar(p_tipo, p_linhas, p_empresa): cria/acha a empresa pelo CNPJ, liga os colaboradores a ela;
+-- ao atualizar, o nome só muda se o novo for mais longo (relatório de admissão corta nomes).

@@ -3,10 +3,11 @@ import { reaisPorExtenso } from './extenso'
 
 // Termo Aditivo 5x2 (texto revisado enviado pelo RH em 17/12/2026). Campos vazios saem com linha para preencher à mão.
 export interface Colaborador {
-  id: number; nome: string; cpf: string | null; matricula?: string | null; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
+  id: number; nome: string; cpf: string | null; matricula?: string | null; empresa_id?: number | null; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
   filial_id: number | null; turno: string | null; dias_trabalho: string | null; dias_repouso: string | null; entrada: string | null
   intervalo_inicio: string | null; intervalo_fim: string | null; saida: string | null; domingo_inicio: string | null; domingo_fim: string | null; ativo: boolean
 }
+export interface EmpresaRH { id: number; codigo: string | null; razao_social: string; cnpj: string | null; cidade: string | null; endereco: string | null }
 export interface FilialTermo { id: number; codigo: string; nome: string; cidade: string | null; endereco: string | null; cnpj: string | null; razao_social: string | null }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -20,15 +21,19 @@ function C({ v, linha }: { v?: string | null; linha: string }) {
 }
 const B = ({ children }: { children: ReactNode }) => <strong>{children}</strong>
 
-export function FolhaTermo({ c, filial, data }: { c: Colaborador; filial?: FilialTermo; data: string }) {
+export function FolhaTermo({ c, filial, empresa, data }: { c: Colaborador; filial?: FilialTermo; empresa?: EmpresaRH; data: string }) {
   const [a, m, d] = data.split('-')
   const adm = c.admissao ? c.admissao.split('-') : null
   // razão social da loja (cadastro de filiais); sem ela, a do modelo
-  const empregadora = filial?.razao_social?.trim() || 'VENDRAMINI FILHOS LTDA'
+  // empregadora: a empresa do relatório da folha (se veio de lá) ou a loja do colaborador
+  const empregadora = empresa?.razao_social?.trim() || filial?.razao_social?.trim() || 'VENDRAMINI FILHOS LTDA'
+  const cidade = empresa ? empresa.cidade : filial?.cidade
+  const endereco = empresa ? empresa.endereco : filial?.endereco
+  const cnpj = empresa ? empresa.cnpj : filial?.cnpj ?? null
   return (
     <article className="termo-folha">
       <h1>TERMO ADITIVO AO CONTRATO INDIVIDUAL DE TRABALHO</h1>
-      <p><B>EMPREGADORA:</B> <B>{empregadora}</B>, estabelecimento de <C v={filial?.cidade} linha="______________" />/PR, com endereço na <C v={filial?.endereco} linha="______________________________" />, inscrita no CNPJ sob nº <C v={cnpjFmt(filial?.cnpj ?? null)} linha="____________________" />, neste ato representada na forma de seu contrato social.</p>
+      <p><B>EMPREGADORA:</B> <B>{empregadora}</B>, estabelecimento de <C v={cidade} linha="______________" />/PR, com endereço na <C v={endereco} linha="______________________________" />, inscrita no CNPJ sob nº <C v={cnpjFmt(cnpj)} linha="____________________" />, neste ato representada na forma de seu contrato social.</p>
       <p><B>EMPREGADO(A):</B> <C v={c.nome} linha="______________________________" />, portador(a) da CTPS nº <C v={c.ctps} linha="________________" />, inscrito(a) no CPF sob nº <C v={cpfFmt(c.cpf)} linha="________________" />, admitido(a) em {adm ? <span className="termo-campo">{adm[2]}/{adm[1]}/{adm[0]}</span> : '____/____/______'}, na função de <C v={c.cargo} linha="______________________________" />, lotado(a) no setor de <C v={c.setor} linha="____________________" />.</p>
       <p>As partes acima qualificadas, considerando:</p>
       <p>(I) a Emenda Constitucional nº 141/2026, que reduziu a jornada semanal para 42 (quarenta e duas) horas a partir de 16/12/2026 e para 40 (quarenta) horas a partir de 16/12/2027, e garantiu 2 (dois) dias de repouso semanal remunerado;</p>
@@ -61,7 +66,7 @@ export function FolhaTermo({ c, filial, data }: { c: Colaborador; filial?: Filia
       <p><B>CLÁUSULA DÉCIMA PRIMEIRA – CLÁUSULAS ALTERADAS: </B>Ficam substituídas por este termo as regras do contrato que previam 44 (quarenta e quatro) horas semanais, trabalho de segunda a sábado, um único dia de repouso, banco de horas ou compensação individual de horas, em especial os parágrafos primeiro, segundo e terceiro da cláusula quarta do contrato original. As demais cláusulas continuam válidas.</p>
       <p><B>CLÁUSULA DÉCIMA SEGUNDA – VIGÊNCIA: </B>Este termo vale a partir de 16/12/2026, ainda que assinado depois.</p>
       <p>E, por estarem de acordo, as partes assinam o presente termo em 2 (duas) vias de igual teor e forma, ficando uma via com cada parte.</p>
-      <p className="termo-local"><C v={filial?.cidade} linha="______________" />/PR, {data ? <span className="termo-campo">{Number(d)} de {MESES[Number(m) - 1]} de {a}</span> : '____ de ______________ de ______'}.</p>
+      <p className="termo-local"><C v={cidade} linha="______________" />/PR, {data ? <span className="termo-campo">{Number(d)} de {MESES[Number(m) - 1]} de {a}</span> : '____ de ______________ de ______'}.</p>
       <div className="termo-assinaturas">
         <div><span>_____________________________________________</span><B>{empregadora}</B></div>
         <div><span>_____________________________________________</span><B>EMPREGADO(A)</B>{c.nome && <small>{c.nome}</small>}</div>
