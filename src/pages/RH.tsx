@@ -598,18 +598,19 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
         </div>
         <p className="kpi-nota">{data ? `O termo sai com a data de ${new Date(`${data}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Sem data escolhida, o termo sai com "____ de ______________ de ______" para preencher à mão.'}{data && <> <button type="button" className="link-linha" onClick={() => setData('')}>limpar data</button></>}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="botao" disabled={!vis.length} onClick={() => setImprimir(vis)}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.length})</button>
+          <button type="button" className="botao" disabled={!vis.some((c) => !pendente(c))} onClick={() => setImprimir(vis.filter((c) => !pendente(c)))}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.filter((c) => !pendente(c)).length})</button>
           <button type="button" className="botao-sec" disabled={!vis.length} onClick={() => setHorario('lote')}>🕒 Turno e dias para os da lista ({vis.length})</button>
         </div>
+        {vis.some(pendente) && <p className="kpi-nota">⏳ {vis.filter(pendente).length} pendente(s) não entram na impressão: falta matrícula e CPF (vêm dos relatórios da folha).</p>}
       </section>
       {horario === 'lote' && <FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {vis.map((c) => (
           <li key={c.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span><strong>{c.nome}</strong><br /><span className="kpi-nota">{[c.cargo, c.setor, c.turno && `${c.turno}${c.dias_trabalho ? ` (${c.dias_trabalho})` : ''}`].filter(Boolean).join(' · ')}{[!c.cpf && 'sem CPF', !c.ctps && 'sem CTPS', !c.admissao && 'sem admissão', c.salario == null && 'sem salário', !c.turno && 'horário em branco'].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
+            <span><strong>{c.nome}</strong>{pendente(c) && <span className="aviso-alerta" style={{ marginLeft: 6, padding: '1px 6px', fontSize: 12 }}>⏳ pendente</span>}<br /><span className="kpi-nota">{[c.cargo, c.setor, c.turno && `${c.turno}${c.dias_trabalho ? ` (${c.dias_trabalho})` : ''}`].filter(Boolean).join(' · ')}{[!c.cpf && 'sem CPF', !c.ctps && 'sem CTPS', !c.admissao && 'sem admissão', c.salario == null && 'sem salário', !c.turno && 'horário em branco'].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" className="botao-sec" onClick={() => setHorario(horario === c.id ? null : c.id)}>🕒 Turno e dias</button>
-              <button type="button" className="botao-sec" onClick={() => setImprimir([c])}>🖨️ Imprimir</button>
+              {!pendente(c) && <button type="button" className="botao-sec" onClick={() => setImprimir([c])}>🖨️ Imprimir</button>}
             </span>
             {horario === c.id && <div style={{ flexBasis: '100%' }}><FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 ${c.nome}`} lote={[c]} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} /></div>}
           </li>
