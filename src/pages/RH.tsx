@@ -77,7 +77,25 @@ const CAMPOS = [
   { id: 'domingo_fim', nome: 'Domingo (fim)', teste: (h: string) => /domingo.*(saida|fim|ate)/.test(h) },
 ] as const
 type CampoId = typeof CAMPOS[number]['id']
-const chaveNome = (s: string) => semAcento(s).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+// nome para comparar: sem acento, pontuação e partículas (de, da, do, dos, das, e)
+const PARTICULAS = new Set(['de', 'da', 'do', 'dos', 'das', 'e'])
+const tokensNome = (s: string) => semAcento(s).replace(/[^a-z ]/g, ' ').split(/\s+/).filter((t) => t && !PARTICULAS.has(t))
+const chaveNome = (s: string) => tokensNome(s).join(' ')
+function distancia(a: string, b: string) {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    let ant = d[0]; d[0] = i
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, ant + (a[i - 1] === b[j - 1] ? 0 : 1)); ant = t }
+  }
+  return d[b.length]
+}
+// quase igual: até 2 letras diferentes, ou um nome contém o outro (mesmo primeiro nome, 3+ partes)
+function nomeParecido(a: string, b: string) {
+  const ta = tokensNome(a), tb = tokensNome(b), ka = ta.join(' '), kb = tb.join(' ')
+  if (Math.abs(ka.length - kb.length) <= 3 && distancia(ka, kb) <= 2) return true
+  const [men, mai] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
+  return men.length >= 3 && men[0] === mai[0] && men.every((t) => mai.includes(t))
+}
 
 // lotação: uma loja (filial) ou a própria empresa (ex.: SANTOS E VENDRAMINI) — valor 'f:ID' / 'e:ID'
 const lotacaoDe = (c: Colaborador) => (c.lotacao_empresa && c.empresa_id ? `e:${c.empresa_id}` : c.filial_id ? `f:${c.filial_id}` : '')
@@ -268,7 +286,7 @@ function FormColab({ atual, filiais, empresas, fechar, feito }: { atual?: Colabo
   )
 }
 
-interface Linha { ok: boolean; erro?: string; dados?: Record<string, unknown>; nome: string; existe: boolean; resumo?: string }
+interface Linha { ok: boolean; erro?: string; dados?: Record<string, unknown>; nome: string; existe: boolean; resumo?: string; parecido?: string; outra?: boolean }
 function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: FilialTermo[]; lista: Colaborador[]; empresas: EmpresaRH[]; fechar: () => void; feito: () => void }) {
   const { simulando } = useAuth()
   const [tipo, setTipo] = useState<Tipo | null>(null)
@@ -279,9 +297,11 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   const [msg, setMsg] = useState<{ tipo: 'erro' | 'ok'; texto: string } | null>(null)
   const [escalaHtml, setEscalaHtml] = useState<{ titulo: string; periodo: string; total: number } | null>(null)
   const [salvando, setSalvando] = useState(false)
+  // linhas que o RH marcou como "é outra pessoa" (nome parecido com alguém do cadastro)
+  const [outras, setOutras] = useState<Set<number>>(new Set())
 
   async function ler(arquivo: File) {
-    setMsg(null); setPdf(null); setTabela(null); setEscalaHtml(null)
+    setMsg(null); setPdf(null); setTabela(null); setEscalaHtml(null); setOutras(new Set())
     // relatório da folha em PDF (Admissão, Cargos e salários, CPF, CTPS)
     if (/\.pdf$/i.test(arquivo.name)) {
       try {
@@ -348,7 +368,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   const empresaId = pdf?.empresa.cnpj ? empresas.find((e) => e.cnpj === pdf.empresa.cnpj)?.id ?? null : null
   const porNome = new Map<string, Colaborador[]>()
   for (const c of lista) { const k = chaveNome(c.nome); porNome.set(k, [...(porNome.get(k) ?? []), c]) }
-  const linhas: Linha[] = registros.map((r) => {
+  const linhas: Linha[] = registros.map((r, i) => {
     const nome = r.nome.replace(/\s+/g, ' ').trim().toUpperCase()
     if (nome.length < 3) return { ok: false, erro: 'sem nome', nome: nome || '(linha sem nome)', existe: false }
     if (r.erro) return { ok: false, erro: r.erro, nome, existe: false }
@@ -375,13 +395,22 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       if (r.filial_id) dados.filial_id = r.filial_id
       if (!dados.cargo && dados.salario == null) return { ok: false, erro: 'sem cargo e sem salário', nome, existe: false }
     }
+    // ligação: matrícula → CPF → nome. Pelo nome, nunca liga a alguém que já tem OUTRO CPF.
+    const cpfOk = (c: Colaborador) => !r.cpf || !c.cpf || c.cpf === r.cpf
     const porMatric = r.matricula ? lista.filter((c) => c.matricula === r.matricula && (empresaId == null || c.empresa_id == null || c.empresa_id === empresaId)) : []
-    const candidatos = porMatric.length ? porMatric : r.cpf && lista.some((c) => c.cpf === r.cpf) ? lista.filter((c) => c.cpf === r.cpf) : porNome.get(chaveNome(nome)) ?? []
+    const candidatos = porMatric.length ? porMatric : r.cpf && lista.some((c) => c.cpf === r.cpf) ? lista.filter((c) => c.cpf === r.cpf) : (porNome.get(chaveNome(nome)) ?? []).filter(cpfOk)
     if (candidatos.length > 1) return { ok: false, erro: `${candidatos.length} colaboradores com este nome — use a coluna de matrícula`, nome, existe: true }
+    let parecido: Colaborador | undefined
     if (candidatos[0]) dados.id = candidatos[0].id
+    else {
+      // nome quase igual (erro de digitação, sobrenome a mais): o RH confirma se é a mesma pessoa
+      const par = lista.filter((c) => cpfOk(c) && !(r.matricula && c.matricula && c.matricula !== r.matricula) && nomeParecido(nome, c.nome))
+      if (par.length > 1) return { ok: false, erro: `parecido com ${par.length} do cadastro (${par.map((c) => c.nome).join(', ')}) — confira o nome`, nome, existe: false }
+      if (par[0]) { parecido = par[0]; if (!outras.has(i)) dados.id = par[0].id }
+    }
     const resumo = tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
-    return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!candidatos[0], resumo }
+    return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!dados.id, resumo, parecido: parecido?.nome, outra: outras.has(i) }
   })
   const validas = linhas.filter((l) => l.ok)
 
@@ -443,7 +472,8 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, maxHeight: 340, overflow: 'auto' }}>
             {linhas.map((l, i) => (
               <li key={i} className={`linha-tom ${l.ok ? (l.existe ? 'tom-ok' : 'tom-espera') : 'tom-recusa'}`} style={{ fontSize: 14 }}>
-                {l.ok ? (l.existe ? '✔' : '＋') : '✖'} {l.nome}{l.ok ? ` · ${l.resumo}${l.existe ? '' : escalaHtml ? ' · ⏳ não está no cadastro: entra como pendente' : ' · novo'}` : ` · ${l.erro}`}
+                {l.ok ? (l.existe ? '✔' : '＋') : '✖'} {l.nome}{l.ok ? ` · ${l.resumo}${l.existe ? (l.parecido ? ` · ⚠️ nome parecido: vai atualizar ${l.parecido}` : '') : escalaHtml ? ' · ⏳ não está no cadastro: entra como pendente' : ' · novo'}` : ` · ${l.erro}`}
+                {l.ok && l.parecido && <> {' '}<button type="button" className="link-linha" onClick={() => setOutras((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n })}>{l.outra ? `é ${l.parecido}` : 'é outra pessoa'}</button>{l.outra && ` (não é ${l.parecido})`}</>}
               </li>
             ))}
           </ul>
