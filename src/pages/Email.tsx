@@ -36,6 +36,7 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
 // provedores mais comuns: preenche servidor e porta
 const PROVEDORES: Record<string, { nome: string; imap: string; imapPorta: number; smtp: string; smtpPorta: number; dica?: string }> = {
   gmail: { nome: 'Gmail / Google Workspace', imap: 'imap.gmail.com', imapPorta: 993, smtp: 'smtp.gmail.com', smtpPorta: 465, dica: 'No Google é preciso usar uma "senha de app" (Conta Google → Segurança → Senhas de app), não a senha normal.' },
+  kinghost: { nome: 'KingHost (uni5.net)', imap: 'imap.uni5.net', imapPorta: 993, smtp: 'smtp.uni5.net', smtpPorta: 465 },
   locaweb: { nome: 'Locaweb', imap: 'email-ssl.com.br', imapPorta: 993, smtp: 'email-ssl.com.br', smtpPorta: 465 },
   outro: { nome: 'Outro (copiar do Thunderbird)', imap: '', imapPorta: 993, smtp: '', smtpPorta: 465, dica: 'No Thunderbird: Configurações da conta → Servidor (entrada, IMAP) e Servidor de saída (SMTP). Use as portas com SSL/TLS: 993 e 465.' },
 }
@@ -62,8 +63,8 @@ function FormConta({ atual, fechar, feito }: { atual?: Conta; fechar: () => void
     setSalvando(true)
     const { data, error } = await supabase.rpc('email_salvar_conta', {
       p_id: atual?.id ?? null, p_nome: f.nome.trim() || f.email.trim(), p_email: f.email.trim(), p_usuario: f.usuario.trim() || f.email.trim(),
-      p_imap_host: f.imap_host.trim(), p_imap_porta: Number(f.imap_porta) || 993, p_imap_seguro: f.imap_seguro,
-      p_smtp_host: f.smtp_host.trim(), p_smtp_porta: Number(f.smtp_porta) || 465, p_smtp_seguro: f.smtp_seguro, p_senha: f.senha || null,
+      p_imap_host: f.imap_host.trim(), p_imap_porta: Number(f.imap_porta) || 993, p_imap_seguro: Number(f.imap_porta) === 993,
+      p_smtp_host: f.smtp_host.trim(), p_smtp_porta: Number(f.smtp_porta) || 465, p_smtp_seguro: Number(f.smtp_porta) === 465, p_senha: f.senha || null,
     })
     if (error) { setSalvando(false); setMsg({ tipo: 'erro', texto: error.message.includes('unique') || error.code === '23505' ? 'Você já cadastrou este e-mail.' : 'Não foi possível salvar. Confira os dados.' }); return }
     setF((x) => ({ ...x, senha: '' }))
@@ -101,7 +102,7 @@ function FormConta({ atual, fechar, feito }: { atual?: Conta; fechar: () => void
         <div className="campo"><label htmlFor="em-smtp">Servidor de saída (SMTP)</label><input id="em-smtp" value={f.smtp_host} onChange={(e) => muda('smtp_host', e.target.value)} placeholder="smtp.seudominio.com.br" /></div>
         <div className="campo" style={{ maxWidth: 110 }}><label htmlFor="em-smtp-p">Porta</label><input id="em-smtp-p" inputMode="numeric" value={f.smtp_porta} onChange={(e) => { muda('smtp_porta', e.target.value); muda('smtp_seguro', e.target.value !== '587') }} /></div>
       </div>
-      <p className="kpi-nota">🔒 A senha vai cifrada para o servidor do Archive e não aparece para ninguém, nem para o master. Use a porta 465 (SSL) para envio: a 587 pode ser bloqueada.</p>
+      <p className="kpi-nota">🔒 A senha vai cifrada para o servidor do Archive e não aparece para ninguém, nem para o master. Use as portas com SSL: 993 para entrada e 465 para envio (a 587 pode ser bloqueada).</p>
       {msg && <div className={msg.tipo === 'erro' ? 'aviso-alerta' : 'linha-tom tom-ok'}>{msg.texto}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="submit" className="botao" disabled={salvando}>{salvando ? 'Salvando e testando…' : 'Salvar e testar'}</button>

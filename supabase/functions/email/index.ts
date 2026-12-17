@@ -20,10 +20,13 @@ interface Cred {
 }
 
 const POR_PAGINA = 30;
+// SSL direto só nas portas 993 (IMAP) e 465 (SMTP); nas outras (143, 587) começa sem e sobe para TLS (STARTTLS)
+const imapSeguro = (c: Cred) => c.imap_porta === 993;
+const smtpSeguro = (c: Cred) => (c.smtp_porta ?? 465) === 465;
 
 function imap(c: Cred) {
   return new ImapFlow({
-    host: c.imap_host, port: c.imap_porta, secure: c.imap_seguro,
+    host: c.imap_host, port: c.imap_porta, secure: imapSeguro(c),
     auth: { user: c.usuario, pass: c.senha }, logger: false,
     connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
   });
@@ -42,6 +45,10 @@ const endereco = (a: unknown) => {
   const v = (a as { value?: { name?: string; address?: string }[] })?.value ?? [];
   return v.map((x) => ({ nome: x.name ?? "", email: x.address ?? "" }));
 };
+
+// erro de conexão que escapa das promessas não pode derrubar a função
+globalThis.addEventListener("unhandledrejection", (e) => { e.preventDefault(); console.error("rejeição solta", String((e as PromiseRejectionEvent).reason)); });
+globalThis.addEventListener("error", (e) => { e.preventDefault(); console.error("erro solto", String((e as ErrorEvent).message)); });
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -87,7 +94,7 @@ Deno.serve(async (req: Request) => {
     };
     try {
       const t = nodemailer.createTransport({
-        host: c.smtp_host, port: c.smtp_porta ?? 465, secure: c.smtp_seguro ?? true,
+        host: c.smtp_host, port: c.smtp_porta ?? 465, secure: smtpSeguro(c),
         auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
       });
       await t.sendMail(msg);
@@ -120,7 +127,7 @@ Deno.serve(async (req: Request) => {
       let smtp = "sem SMTP";
       if (c.smtp_host) {
         try {
-          await nodemailer.createTransport({ host: c.smtp_host, port: c.smtp_porta ?? 465, secure: c.smtp_seguro ?? true, auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000 }).verify();
+          await nodemailer.createTransport({ host: c.smtp_host, port: c.smtp_porta ?? 465, secure: smtpSeguro(c), auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000 }).verify();
           smtp = "ok";
         } catch (e) { smtp = erroAmigavel(e); }
       }
