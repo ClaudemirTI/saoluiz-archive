@@ -66,6 +66,29 @@ const CAMPOS = [
 type CampoId = typeof CAMPOS[number]['id']
 const chaveNome = (s: string) => semAcento(s).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
 
+// filtros de setor e cargo (os relatórios da folha não trazem setor: o RH preenche em "Turno e dias")
+function FiltroSetorCargo({ lista, setor, setSetor, cargo, setCargo, id }: { lista: Colaborador[]; setor: string; setSetor: (v: string) => void; cargo: string; setCargo: (v: string) => void; id: string }) {
+  const setores = [...new Set(lista.map((c) => c.setor).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const cargos = [...new Set(lista.map((c) => c.cargo).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const conta = (k: 'setor' | 'cargo', v: string) => lista.filter((c) => (v === '__sem' ? !c[k] : c[k] === v)).length
+  return (
+    <>
+      <div className="campo"><label htmlFor={`${id}-setor`}>Setor</label>
+        <select id={`${id}-setor`} value={setor} onChange={(e) => setSetor(e.target.value)}>
+          <option value="">Todos</option>
+          {setores.map((x) => <option key={x} value={x}>{x} · {conta('setor', x)}</option>)}
+          {lista.some((c) => !c.setor) && <option value="__sem">Sem setor · {conta('setor', '__sem')}</option>}
+        </select></div>
+      <div className="campo"><label htmlFor={`${id}-cargo`}>Cargo / função</label>
+        <select id={`${id}-cargo`} value={cargo} onChange={(e) => setCargo(e.target.value)}>
+          <option value="">Todos</option>
+          {cargos.map((x) => <option key={x} value={x}>{x} · {conta('cargo', x)}</option>)}
+        </select></div>
+    </>
+  )
+}
+const passaSetorCargo = (c: Colaborador, setor: string, cargo: string) => (!setor || (setor === '__sem' ? !c.setor : c.setor === setor)) && (!cargo || c.cargo === cargo)
+
 export default function RH() {
   const { nivel } = useAuth()
   const gerenciar = nivel('rh') === 'gerenciar'
@@ -109,10 +132,12 @@ export default function RH() {
 function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colaborador[]; filiais: FilialTermo[]; empresas: EmpresaRH[]; recarregar: () => void }) {
   const [busca, setBusca] = useState('')
   const [loja, setLoja] = useState('')
+  const [setor, setSetor] = useState('')
+  const [cargo, setCargo] = useState('')
   const [modo, setModo] = useState<'' | 'importar' | 'novo' | number>('')
   const nomeF = (id: number | null) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : 'Sem loja' }
   const b = semAcento(busca)
-  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
+  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
   const editando = typeof modo === 'number' ? lista.find((c) => c.id === modo) : undefined
   return (
     <>
@@ -129,6 +154,7 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
             <option value="">Todas</option>
             {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
           </select></div>
+        <FiltroSetorCargo lista={lista} setor={setor} setSetor={setSetor} cargo={cargo} setCargo={setCargo} id="rh" />
       </div>
       {lista.length === 0 ? <div className="cartao"><p>Nenhum colaborador ainda. Use <strong>📥 Importar planilha</strong> com as listas da folha: cargos e salários, CPF, CTPS e admissão.</p></div> : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
@@ -379,12 +405,14 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
   const { usuario, simulando } = useAuth()
   const master = usuario?.papel === 'master'
   const [loja, setLoja] = useState('')
+  const [setor, setSetor] = useState('')
+  const [cargo, setCargo] = useState('')
   const [busca, setBusca] = useState('')
   const [data, setData] = useState('')
   const [imprimir, setImprimir] = useState<Colaborador[] | null>(null)
   const [editLoja, setEditLoja] = useState<FilialTermo | null>(null)
   const b = semAcento(busca)
-  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''}`).includes(b)))
+  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''}`).includes(b)))
   const lojasUsadas = filiais.filter((f) => lista.some((c) => !c.empresa_id && c.filial_id === f.id))
   const empresasUsadas = empresas.filter((e) => lista.some((c) => c.empresa_id === e.id))
   const faltaLoja = [...lojasUsadas.filter((f) => !f.endereco || !f.cnpj).map((f) => `${f.codigo} · ${f.nome}`), ...empresasUsadas.filter((e) => !e.cidade || !e.endereco).map((e) => e.razao_social)]
@@ -478,16 +506,17 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
             <select id="tm-loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
               <option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
             </select></div>
+          <FiltroSetorCargo lista={lista} setor={setor} setSetor={setSetor} cargo={cargo} setCargo={setCargo} id="tm" />
           <div className="campo"><label htmlFor="tm-busca">Colaborador</label><input id="tm-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome ou CPF" /></div>
           <div className="campo curto"><label htmlFor="tm-data">Data do termo (rodapé)</label><input id="tm-data" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
         </div>
         <p className="kpi-nota">{data ? `O termo sai com a data de ${new Date(`${data}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Sem data escolhida, o termo sai com "____ de ______________ de ______" para preencher à mão.'}{data && <> <button type="button" className="link-linha" onClick={() => setData('')}>limpar data</button></>}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="botao" disabled={!vis.length} onClick={() => setImprimir(vis)}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.length})</button>
-          <button type="button" className="botao-sec" disabled={!vis.length} onClick={() => setHorario('lote')}>🕒 Horário para os da lista</button>
+          <button type="button" className="botao-sec" disabled={!vis.length} onClick={() => setHorario('lote')}>🕒 Turno e dias para os da lista ({vis.length})</button>
         </div>
       </section>
-      {horario === 'lote' && <FormHorario titulo={`🕒 Horário para ${vis.length} colaborador(es) da lista`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
+      {horario === 'lote' && <FormHorario titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {vis.map((c) => (
           <li key={c.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -517,7 +546,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
 }
 
 // Turno, dias de trabalho/repouso e horários (cláusula quarta do termo): um colaborador ou todos da lista
-const CAMPOS_HORARIO = ['turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] as const
+const CAMPOS_HORARIO = ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] as const
 type CampoHorario = typeof CAMPOS_HORARIO[number]
 function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Colaborador[]; fechar: () => void; feito: () => void }) {
   const { simulando } = useAuth()
@@ -537,7 +566,7 @@ function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Co
     if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     const horas: CampoHorario[] = ['entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim']
     if (horas.some((k) => !hora(f[k]))) { setErro('Horário inválido. Use o formato 07:00.'); return }
-    const dados = Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, horas.includes(k) ? (f[k].trim() ? fmtHora(f[k]) : null) : (f[k].trim() || null)]))
+    const dados = Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, horas.includes(k) ? (f[k].trim() ? fmtHora(f[k]) : null) : k === 'setor' ? (f[k].trim().toUpperCase() || null) : (f[k].trim() || null)]))
     const alvo = um ? lote : soVazios ? lote.filter((c) => !c.turno && !c.dias_trabalho) : lote
     if (!um && !CAMPOS_HORARIO.some((k) => f[k].trim())) { setErro('Preencha pelo menos um campo.'); return }
     if (!alvo.length) { setErro('Todos da lista já têm horário. Desmarque "só para quem está sem horário" para trocar de todos.'); return }
@@ -552,7 +581,7 @@ function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Co
   return (
     <form className="cartao form" onSubmit={salvar} noValidate style={{ border: '2px solid var(--acento)', marginTop: 6 }}>
       <h3 style={{ margin: 0 }}>{titulo}</h3>
-      <div className="form-linha">{campo('turno', 'Turno', 'Ex.: Manhã')}</div>
+      <div className="form-linha">{campo('setor', 'Setor (sai no termo)', 'Ex.: DEPÓSITO')}{campo('turno', 'Turno', 'Ex.: Manhã')}</div>
       <div className="form-linha">{campo('dias_trabalho', 'Dias de trabalho', 'Ex.: segunda a sexta')}{campo('dias_repouso', 'Dias de repouso', 'Ex.: sábado e domingo')}</div>
       <div className="form-linha">{campo('entrada', 'Entrada', '07:00', true)}{campo('intervalo_inicio', 'Intervalo das', '11:00', true)}{campo('intervalo_fim', 'às', '12:00', true)}{campo('saida', 'Saída', '16:24', true)}</div>
       <div className="form-linha">{campo('domingo_inicio', 'Domingos das', '07:00', true)}{campo('domingo_fim', 'às', '13:00', true)}</div>
