@@ -613,12 +613,13 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .termo-assinaturas small { font-size: 9pt; }
 @media (max-width: 640px) { .termo-fundo { padding: 0 0 24px; } .termo-folha { padding: 8mm 5mm; font-size: 10pt; } }
 @media print {
-  @page termo { size: A4; margin: 10mm 10mm; }
+  /* margem zero: o navegador não tem onde pôr cabeçalho/rodapé (nome do app, data e hora); a margem vira o padding da folha, repetido em cada página */
+  @page termo { size: A4; margin: 0; }
   body.com-termo > :not(.termo-fundo) { display: none !important; }
   body.com-termo .termo-fundo, body.com-termo .termo-fundo * { visibility: visible; }
   body.com-termo, body.com-termo .termo-fundo { background: #fff !important; }
   body.com-termo .termo-fundo { position: static; padding: 0; overflow: visible; }
   body.com-termo .os-barra { display: none; }
-  body.com-termo .termo-folha { page: termo; box-shadow: none; max-width: none; margin: 0; padding: 0; font-size: 11pt; break-after: page; page-break-after: always; }
+  body.com-termo .termo-folha { page: termo; box-shadow: none; max-width: none; margin: 0; padding: 10mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; font-size: 11pt; break-after: page; page-break-after: always; }
   body.com-termo .termo-folha:last-child { break-after: auto; page-break-after: auto; }
 }
