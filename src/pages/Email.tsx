@@ -133,7 +133,7 @@ function arquivoBase64(a: File): Promise<string> {
   return new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = falha; r.readAsDataURL(a) })
 }
 
-function Escrever({ conta, inicial, fechar, enviado }: { conta: Conta; inicial: Rascunho; fechar: () => void; enviado: () => void }) {
+function Escrever({ conta, inicial, fechar, enviado }: { conta: Conta; inicial: Rascunho; fechar: () => void; enviado: (via?: string) => void }) {
   const [r, setR] = useState<Rascunho>(inicial)
   const [msg, setMsg] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -148,7 +148,7 @@ function Escrever({ conta, inicial, fechar, enviado }: { conta: Conta; inicial: 
     if (!r.para.trim()) { setMsg('Informe o destinatário.'); return }
     if (total > 3 * 1024 * 1024) { setMsg('Anexos acima de 3 MB no total. Tire algum (ou mande um link).'); return }
     setEnviando(true)
-    try { await ponte({ acao: 'enviar', conta: conta.id, para: r.para, cc: r.cc, assunto: r.assunto, texto: r.texto, emResposta: r.emResposta, anexos: r.anexos.map(({ nome, tipo, base64 }) => ({ nome, tipo, base64 })) }); enviado() }
+    try { const ok = await ponte<{ via?: string }>({ acao: 'enviar', conta: conta.id, para: r.para, cc: r.cc, assunto: r.assunto, texto: r.texto, emResposta: r.emResposta, anexos: r.anexos.map(({ nome, tipo, base64 }) => ({ nome, tipo, base64 })) }); enviado(ok.via) }
     catch (err) { setMsg((err as Error).message) }
     setEnviando(false)
   }
@@ -293,7 +293,7 @@ export default function Email() {
           }}>Tirar esta conta do Archive</button>
         </>
       )}
-      {escrevendo && conta && <Escrever conta={conta} inicial={escrevendo} fechar={() => setEscrevendo(null)} enviado={() => { setEscrevendo(null); setAviso('✔ E-mail enviado.'); setTimeout(() => setAviso(''), 4000) }} />}
+      {escrevendo && conta && <Escrever conta={conta} inicial={escrevendo} fechar={() => setEscrevendo(null)} enviado={(via) => { setEscrevendo(null); setAviso(`✔ E-mail enviado${via ? ` (por ${via})` : ''}.`); setTimeout(() => setAviso(''), 6000) }} />}
       {aviso && <div className="linha-tom tom-ok">{aviso}</div>}
       {erro && <div className="aviso-alerta">{erro}</div>}
 

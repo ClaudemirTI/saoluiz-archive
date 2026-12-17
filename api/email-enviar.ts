@@ -29,19 +29,31 @@ function erroAmigavel(e: unknown) {
   return 'Não foi possível enviar.'
 }
 
-// tenta AUTH LOGIN e, se recusar, AUTH PLAIN
-async function comSmtp<T>(c: Cred, fazer: (t: nodemailer.Transporter) => Promise<T>): Promise<T> {
+// tenta o servidor da conta e, se não responder, as alternativas da mesma hospedagem (porta 465/587, KingHost).
+// Para cada servidor, AUTH LOGIN e depois PLAIN. Devolve um resumo de cada tentativa para diagnóstico.
+let tentativas: string[] = []
+async function comSmtp<T>(c: Cred, fazer: (t: nodemailer.Transporter) => Promise<T>): Promise<{ r: T; via: string }> {
+  tentativas = []
+  const base = c.smtp_host!.toLowerCase()
+  const lista: [string, number][] = [[base, c.smtp_porta ?? 587]]
+  const add = (h: string, p: number) => { if (!lista.some(([a, b]) => a === h && b === p)) lista.push([h, p]) }
+  add(base, (c.smtp_porta ?? 587) === 465 ? 587 : 465)
+  if (/uni5|kinghost|saoluizbomdia/.test(`${base} ${c.imap_host}`)) { add('smtp.uni5.net', 587); add('smtpi.kinghost.net', 465); add('smtpi.uni5.net', 587) }
   let ultimo: unknown
-  for (const authMethod of ['LOGIN', 'PLAIN']) {
-    const porta = c.smtp_porta ?? 587
-    const t = nodemailer.createTransport({
-      host: c.smtp_host!, port: porta, secure: porta === 465, authMethod,
-      auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
-    })
-    try { return await fazer(t) } catch (e) {
-      ultimo = e; console.error('smtp', authMethod, detalhe(e))
-      if ((e as { code?: string })?.code !== 'EAUTH') throw e
-    } finally { t.close() }
+  for (const [host, porta] of lista) {
+    for (const authMethod of ['LOGIN', 'PLAIN']) {
+      const t = nodemailer.createTransport({
+        host, port: porta, secure: porta === 465, authMethod,
+        auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 30000,
+      })
+      try { const r = await fazer(t); tentativas.push(`${host}:${porta} ok`); return { r, via: `${host}:${porta}` } } catch (e) {
+        ultimo = e
+        const x = e as { code?: string; responseCode?: number }
+        tentativas.push(`${host}:${porta} ${authMethod} ${x.code ?? ''}${x.responseCode ? ' ' + x.responseCode : ''}`)
+        console.error('smtp', host, porta, authMethod, detalhe(e))
+        if (x.code !== 'EAUTH') break // não conectou: nem tenta o outro método, vai para o próximo servidor
+      } finally { t.close() }
+    }
   }
   throw ultimo
 }
@@ -75,8 +87,8 @@ export default async function handler(req: Req, res: Res) {
   if (!c.smtp_host) return res.status(400).json({ erro: 'Esta conta não tem servidor de envio (SMTP) configurado.' })
 
   if (b.acao === 'testar') {
-    try { await comSmtp(c, (t) => t.verify()); return res.status(200).json({ ok: true }) }
-    catch (e) { return res.status(200).json({ ok: false, erro: erroAmigavel(e) }) }
+    try { const { via } = await comSmtp(c, (t) => t.verify()); return res.status(200).json({ ok: true, via }) }
+    catch (e) { return res.status(200).json({ ok: false, erro: `${erroAmigavel(e)} [${tentativas.join(' · ')}]` }) }
   }
 
   const para = String(b.para ?? '').trim()
@@ -90,8 +102,9 @@ export default async function handler(req: Req, res: Res) {
     inReplyTo: b.emResposta ? String(b.emResposta) : undefined, references: b.emResposta ? String(b.emResposta) : undefined,
     attachments: anexos,
   }
-  try { await comSmtp(c, (t) => t.sendMail(msg)) }
-  catch (e) { return res.status(502).json({ erro: `Não enviado: ${erroAmigavel(e)}` }) }
+  let via = ''
+  try { via = (await comSmtp(c, (t) => t.sendMail(msg))).via }
+  catch (e) { return res.status(502).json({ erro: `Não enviado: ${erroAmigavel(e)} [${tentativas.join(' · ')}]` }) }
 
   // cópia em "Enviados" (o e-mail já foi; se falhar, só registra)
   try {
@@ -103,5 +116,5 @@ export default async function handler(req: Req, res: Res) {
     if (enviados) await cl.append(enviados.path, bruto, ['\\Seen'])
     await cl.logout()
   } catch (e) { console.error('enviados', detalhe(e)) }
-  return res.status(200).json({ ok: true })
+  return res.status(200).json({ ok: true, via })
 }
