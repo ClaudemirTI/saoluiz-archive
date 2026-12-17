@@ -36,7 +36,7 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
 // provedores mais comuns: preenche servidor e porta
 const PROVEDORES: Record<string, { nome: string; imap: string; imapPorta: number; smtp: string; smtpPorta: number; dica?: string }> = {
   gmail: { nome: 'Gmail / Google Workspace', imap: 'imap.gmail.com', imapPorta: 993, smtp: 'smtp.gmail.com', smtpPorta: 465, dica: 'No Google é preciso usar uma "senha de app" (Conta Google → Segurança → Senhas de app), não a senha normal.' },
-  kinghost: { nome: 'KingHost (uni5.net)', imap: 'imap.uni5.net', imapPorta: 993, smtp: 'smtp.uni5.net', smtpPorta: 465 },
+  kinghost: { nome: 'KingHost (uni5.net)', imap: 'imap.uni5.net', imapPorta: 993, smtp: 'smtpi.uni5.net', smtpPorta: 465, dica: 'Na KingHost o envio pelo Archive usa o smtpi.uni5.net (o "i" é o servidor que aceita conexões de fora do Brasil).' },
   locaweb: { nome: 'Locaweb', imap: 'email-ssl.com.br', imapPorta: 993, smtp: 'email-ssl.com.br', smtpPorta: 465 },
   outro: { nome: 'Outro (copiar do Thunderbird)', imap: '', imapPorta: 993, smtp: '', smtpPorta: 465, dica: 'No Thunderbird: Configurações da conta → Servidor (entrada, IMAP) e Servidor de saída (SMTP). Use as portas com SSL/TLS: 993 e 465.' },
 }
