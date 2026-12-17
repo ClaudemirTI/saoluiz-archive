@@ -197,6 +197,7 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
 .aviso { border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
 .aviso-erro { background: var(--alerta-fundo); color: var(--alerta-texto); border: 1px solid var(--alerta-borda); }
 .aviso-ok { background: var(--acento-suave); color: var(--texto); border: 1px solid var(--borda-2); }
+.aviso-alerta { background: color-mix(in srgb, #f2b705 22%, var(--cartao)); color: var(--texto); border: 1px solid color-mix(in srgb, #f2b705 55%, var(--borda)); }
 .rodape-acesso { text-align: center; font-size: 14px; color: var(--apagado); }
 
 /* ---------- Portal ---------- */

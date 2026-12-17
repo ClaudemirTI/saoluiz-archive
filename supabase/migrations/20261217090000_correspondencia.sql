@@ -1,0 +1,8 @@
+-- Correspondência (Loja → CD): aplicada pelo painel em 17/12/2026 (migrações correspondencia e correspondencia_permissoes_padrao).
+-- Aplicação 'correspondencia' (filha de Loja). Tabelas corr_envios (loja, motorista, status aberto/enviado/conferido/divergente),
+-- corr_notas (chave de 44 dígitos; UF, emissão, CNPJ, série e número tirados da chave por gatilho; fornecedor pelo cadastro;
+-- bloqueia a mesma nota em dois envios), corr_malotes (dia do movimento, lacre, lacre conferido), corr_cheques (número, valor).
+-- RLS: ver = gerenciar (CD) ou ver + filial; montar = lançar + filial + envio aberto.
+-- Funções: corr_motoristas, corr_novo_motorista (usa frota_motoristas), corr_enviar (avisa quem gerencia), corr_conferir
+-- (marca ok/faltou/a mais, lacre, cheques; status conferido ou divergente; avisa a loja e, se divergente, o master).
+-- Acessos: Jaqueline e Kaio = gerenciar (conferem); gerente de loja = lançar; diretor = ver. permissoes_padrao atualizado.

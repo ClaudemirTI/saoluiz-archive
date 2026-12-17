@@ -11,6 +11,7 @@ import EntradaNF from './EntradaNF'
 import Patrimonio from './Patrimonio'
 import Diretoria from './Diretoria'
 import TI from './TI'
+import Correspondencia from './Correspondencia'
 
 export default function Area() {
   const { id } = useParams()
@@ -19,6 +20,7 @@ export default function Area() {
   const area = AREAS.find((a) => a.id === id)
   if (!area || nivel(area.id) === 'sem_acesso') return <Navigate to="/" replace />
   if (area.id === 'loja') return <Loja />
+  if (area.id === 'correspondencia') return <Correspondencia />
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'chamados') return <Chamados />
   if (area.id === 'ti') {

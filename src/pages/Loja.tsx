@@ -20,7 +20,9 @@ function Icone({ d }: { d: string }) {
 
 export default function Loja() {
   const { nivel } = useAuth()
-  const hort = filhosDe('loja').filter((a) => nivel(a.id) !== 'sem_acesso')
+  const filhos = filhosDe('loja').filter((a) => nivel(a.id) !== 'sem_acesso')
+  const hort = filhos.filter((a) => ['estoque_hort', 'entrada_nf'].includes(a.id))
+  const outros = filhos.filter((a) => !['estoque_hort', 'entrada_nf'].includes(a.id))
   const atalhos = ATALHOS.filter((a) => nivel(a.id) !== 'sem_acesso')
 
   return (
@@ -29,6 +31,24 @@ export default function Loja() {
         <span>Operação · seu acesso: {NOME_NIVEL[nivel('loja')]}</span>
         <h1>Loja</h1>
       </header>
+
+      {outros.length > 0 && (
+        <section className="grupo-areas" aria-label="Aplicações da loja">
+          <h2 className="grupo-titulo">Correspondência e rotinas</h2>
+          <div className="grade">
+            {outros.map((a) => (
+              <Link key={a.id} to={`/area/${a.id}?de=loja`} className="cartao cartao-link">
+                <Icone d={a.icone} />
+                <div>
+                  <h3>{a.nome}</h3>
+                  <p>{a.resumo}</p>
+                </div>
+                <span className="estado">{a.pronta ? 'Abrir →' : 'Em construção'}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {hort.length > 0 && (
         <section className="grupo-areas" aria-label="Hortifruti da loja">

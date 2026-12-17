@@ -41,6 +41,16 @@ export const AREAS: Area[] = [
     pronta: true,
   },
   {
+    id: 'correspondencia',
+    nome: 'Correspondência',
+    grupo: 'Operação',
+    pais: ['loja'],
+    resumo: 'NF-e e malote da loja para o CD, com motorista; o CD confere se bateu',
+    previsto: ['NF-e pelo código de barras da DANFE', 'Malote com lacre e cheques', 'Conferência do CD com divergências'],
+    icone: 'M4 4h16v16H4zM4 8l8 5 8-5',
+    pronta: true,
+  },
+  {
     id: 'recebimento',
     nome: 'Recebimento',
     grupo: 'Operação',
