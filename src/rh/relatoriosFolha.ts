@@ -1,6 +1,6 @@
-// Leitura dos relatórios da folha em PDF (sistema da contabilidade): Admissão, Cargos e salários, CPF e CTPS.
+// Leitura dos relatórios da folha em PDF (sistema da contabilidade): Admissão, Cargos e salários, CPF, CTPS e Relação cadastral.
 // Todos trazem a matrícula (7 dígitos) e o nome; o cabeçalho traz a empresa (código, razão social) e o CNPJ.
-export type TipoRelatorio = 'cargos' | 'cpf' | 'ctps' | 'admissao'
+export type TipoRelatorio = 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'relacao'
 export interface EmpresaLida { codigo: string | null; razao_social: string | null; cnpj: string | null }
 export interface ItemLido { matricula: string; nome: string; cargo?: string; salario?: number; cpf?: string; ctps?: string; admissao?: string; erro?: string }
 
@@ -48,6 +48,8 @@ export function empresaDoRelatorio(linhas: string[]): EmpresaLida {
 
 export function detectarTipo(linhas: string[]): TipoRelatorio | null {
   const t = linhas.slice(0, 15).join(' ').toUpperCase()
+  // Relação cadastral: admissão, CPF e função na mesma linha
+  if (/RELA[ÇC][ÃA]O CADASTRAL|ADMISSAO \/ CPF \/ FUNCAO/.test(t) || /ADMISS[ÃA]O\s+CPF\s+FUN[ÇC][ÃA]O/.test(t)) return 'relacao'
   if (/CTPS/.test(t) && !/CPF/.test(t)) return 'ctps'
   if (/NUM CPF|DOCUMENTACAO/.test(t)) return 'cpf'
   if (/ADMISS/.test(t)) return 'admissao'
@@ -73,7 +75,11 @@ export function lerRelatorio(tipo: TipoRelatorio, linhas: string[]): ItemLido[] 
   idx.forEach((li, k) => {
     const [, matricula, nomeBruto, resto = ''] = ls[li].match(RE_MATRIC)!
     const linha = `${nomeBruto} ${resto}`.trim()
-    if (tipo === 'admissao') {
+    if (tipo === 'relacao') {
+      const a = linha.match(/^(.+?)\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{3}\.\d{3}\.\d{3}-\d{2})\s*(.*)$/)
+      out.push(a ? { matricula, nome: a[1].trim(), admissao: `${a[4]}-${a[3]}-${a[2]}`, cpf: a[5].replace(/\D/g, ''), cargo: a[6].trim().toUpperCase() || undefined }
+        : { matricula, nome: soNome(linha), erro: 'admissão/CPF não encontrados' })
+    } else if (tipo === 'admissao') {
       const a = linha.match(/^(.+?)\s+(\d{2})\/(\d{2})\/(\d{4})\s*(.*)$/)
       out.push(a ? { matricula, nome: a[1].trim(), admissao: `${a[4]}-${a[3]}-${a[2]}`, cargo: a[5].trim() || undefined } : { matricula, nome: soNome(linha), erro: 'data de admissão não encontrada' })
     } else if (tipo === 'ctps') {

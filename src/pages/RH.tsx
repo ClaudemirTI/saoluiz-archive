@@ -46,8 +46,9 @@ function lerCsv(txt: string): string[][] {
 }
 
 // as planilhas da folha vêm separadas: cada tipo traz o nome e um ou mais dados
-type Tipo = 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
+type Tipo = 'relacao' | 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
 const TIPOS: Record<Tipo, { nome: string; icone: string; campos: CampoId[] }> = {
+  relacao: { nome: 'Relação cadastral (admissão, CPF e função)', icone: '📋', campos: ['admissao', 'cpf', 'cargo'] },
   cargos: { nome: 'Cargos e salários', icone: '💼', campos: ['cargo', 'salario', 'setor', 'loja'] },
   cpf: { nome: 'CPF', icone: '🪪', campos: ['cpf'] },
   ctps: { nome: 'CTPS', icone: '📘', campos: ['ctps', 'ctps_serie'] },
@@ -93,6 +94,8 @@ function distancia(a: string, b: string) {
 function nomeParecido(a: string, b: string) {
   const ta = tokensNome(a), tb = tokensNome(b), ka = ta.join(' '), kb = tb.join(' ')
   if (Math.abs(ka.length - kb.length) <= 3 && distancia(ka, kb) <= 2) return true
+  const [ca, cb] = ka.length <= kb.length ? [ka, kb] : [kb, ka]
+  if (ca.length >= 20 && cb.startsWith(ca)) return true // nome cortado no relatório
   const [men, mai] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
   return men.length >= 3 && men[0] === mai[0] && men.every((t) => mai.includes(t))
 }
@@ -365,7 +368,9 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     })
 
   // acha o colaborador: matrícula (da mesma empresa) → CPF → nome igual (sem acento)
-  const empresaId = pdf?.empresa.cnpj ? empresas.find((e) => e.cnpj === pdf.empresa.cnpj)?.id ?? null : null
+  // relatório com o CNPJ de uma filial (ex.: 78.455.607/0002-34 = loja 18): a loja vem do CNPJ e a matrícula é procurada nela
+  const filialRel = pdf?.empresa.cnpj ? filiais.find((f) => (f.cnpj ?? '').replace(/\D/g, '') === pdf.empresa.cnpj) : undefined
+  const empresaId = !filialRel && pdf?.empresa.cnpj ? empresas.find((e) => e.cnpj === pdf.empresa.cnpj)?.id ?? null : null
   const porNome = new Map<string, Colaborador[]>()
   for (const c of lista) { const k = chaveNome(c.nome); porNome.set(k, [...(porNome.get(k) ?? []), c]) }
   const linhas: Linha[] = registros.map((r, i) => {
@@ -383,6 +388,13 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     } else if (tipo === 'admissao') {
       if (!r.admissao) return { ok: false, erro: 'data inválida', nome, existe: false }
       dados.admissao = r.admissao
+    } else if (tipo === 'relacao') {
+      if (!r.cpf || !cpfValido(r.cpf)) return { ok: false, erro: 'CPF inválido', nome, existe: false }
+      dados.cpf = r.cpf
+      if (r.admissao) dados.admissao = r.admissao
+      if (r.cargo) dados.cargo = r.cargo.toUpperCase()
+      const fil = filialRel?.id ?? (lojaPadrao ? Number(lojaPadrao) : null)
+      if (fil) dados.filial_id = fil
     } else if (tipo === 'escala') {
       const hr = (v: string) => { const m = v.trim().match(/^(\d{1,2})[:h]?(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : v.trim() }
       if (r.setor) dados.setor = r.setor.toUpperCase()
@@ -397,7 +409,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     }
     // ligação: matrícula → CPF → nome. Pelo nome, nunca liga a alguém que já tem OUTRO CPF.
     const cpfOk = (c: Colaborador) => !r.cpf || !c.cpf || c.cpf === r.cpf
-    const porMatric = r.matricula ? lista.filter((c) => c.matricula === r.matricula && (empresaId == null || c.empresa_id == null || c.empresa_id === empresaId)) : []
+    const porMatric = r.matricula ? lista.filter((c) => c.matricula === r.matricula && (filialRel ? (c.filial_id === filialRel.id || (c.filial_id == null && c.empresa_id == null)) : (empresaId == null || c.empresa_id == null || c.empresa_id === empresaId))) : []
     const candidatos = porMatric.length ? porMatric : r.cpf && lista.some((c) => c.cpf === r.cpf) ? lista.filter((c) => c.cpf === r.cpf) : (porNome.get(chaveNome(nome)) ?? []).filter(cpfOk)
     if (candidatos.length > 1) return { ok: false, erro: `${candidatos.length} colaboradores com este nome — use a coluna de matrícula`, nome, existe: true }
     let parecido: Colaborador | undefined
@@ -408,7 +420,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       if (par.length > 1) return { ok: false, erro: `parecido com ${par.length} do cadastro (${par.map((c) => c.nome).join(', ')}) — confira o nome`, nome, existe: false }
       if (par[0]) { parecido = par[0]; if (!outras.has(i)) dados.id = par[0].id }
     }
-    const resumo = tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
+    const resumo = tipo === 'relacao' ? [dados.cargo, cpfFmt(r.cpf ?? ''), dados.admissao ? new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR') : null].filter(Boolean).join(' · ') : tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
     return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!dados.id, resumo, parecido: parecido?.nome, outra: outras.has(i) }
   })
@@ -417,7 +429,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   async function gravar() {
     if (simulando) { setMsg({ tipo: 'erro', texto: 'Modo "Ver como": nada é gravado.' }); return }
     setSalvando(true)
-    const { error } = await supabase.rpc('rh_importar', { p_tipo: tipo, p_linhas: validas.map((l) => l.dados), p_empresa: pdf?.empresa.razao_social ? pdf.empresa : null })
+    const { error } = await supabase.rpc('rh_importar', { p_tipo: tipo, p_linhas: validas.map((l) => l.dados), p_empresa: pdf?.empresa.razao_social && !filialRel ? pdf.empresa : null })
     setSalvando(false)
     if (error) { setMsg({ tipo: 'erro', texto: error.message.includes('duplicate') || error.code === '23505' ? 'Algum CPF ou matrícula já pertence a outro colaborador. Confira a planilha.' : 'Não foi possível gravar. Confira a planilha.' }); return }
     feito()
@@ -426,7 +438,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   if (!tipo) return (
     <section className="cartao" style={{ border: '2px solid var(--acento)', gap: 10 }}>
       <h3 style={{ margin: 0 }}>📥 Qual planilha você vai importar?</h3>
-      <p className="kpi-nota">Cada relatório da folha (PDF) traz a matrícula, o nome e um dado. O sistema junta tudo na ficha de cada um pela matrícula. Comece por Cargos e salários.</p>
+      <p className="kpi-nota">Cada relatório da folha (PDF) traz a matrícula, o nome e um dado. O sistema junta tudo na ficha de cada um pela matrícula. Se tiver a <strong>Relação cadastral</strong> (admissão, CPF e função numa linha), comece por ela.</p>
       <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         {(Object.keys(TIPOS) as Tipo[]).map((t) => <button key={t} type="button" className="botao-sec" style={{ minHeight: 64, fontSize: 16 }} onClick={() => setTipo(t)}>{TIPOS[t].icone} {TIPOS[t].nome}</button>)}
       </div>
@@ -462,7 +474,8 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
                 </select></div>
             )}
           </div>}
-          {pdf && tipo === 'cargos' && (
+          {pdf && tipo === 'relacao' && filialRel && <div className="linha-tom tom-ok">🏪 Loja pelo CNPJ do relatório: <strong>{filialRel.codigo} · {filialRel.nome}</strong></div>}
+          {pdf && (tipo === 'cargos' || (tipo === 'relacao' && !filialRel)) && (
             <div className="campo"><label htmlFor="map-loja-pdf">Loja desses colaboradores (opcional)</label>
               <select id="map-loja-pdf" value={lojaPadrao} onChange={(e) => setLojaPadrao(e.target.value)}>
                 <option value="">— não definir —</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
