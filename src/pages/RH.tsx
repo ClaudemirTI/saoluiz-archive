@@ -64,7 +64,7 @@ export default function RH() {
   const carregar = async () => {
     const [c, f] = await Promise.all([
       supabase.from('rh_colaboradores').select('*').order('nome'),
-      supabase.from('filiais').select('id, codigo, nome, cidade, endereco, cnpj').order('codigo'),
+      supabase.from('filiais').select('id, codigo, nome, cidade, endereco, cnpj, razao_social').order('codigo'),
     ])
     setLista((c.data as Colaborador[]) ?? []); setFiliais((f.data as FilialTermo[]) ?? [])
   }
@@ -317,7 +317,7 @@ function Termo({ lista, filiais, recarregar }: { lista: Colaborador[]; filiais: 
   async function salvarLoja(e: FormEvent) {
     e.preventDefault()
     if (!editLoja || simulando) return
-    await supabase.from('filiais').update({ endereco: editLoja.endereco?.trim() || null, cnpj: editLoja.cnpj?.replace(/\D/g, '') || null, cidade: editLoja.cidade?.trim() || null }).eq('id', editLoja.id)
+    await supabase.from('filiais').update({ razao_social: editLoja.razao_social?.trim() || null, endereco: editLoja.endereco?.trim() || null, cnpj: editLoja.cnpj?.replace(/\D/g, '') || null, cidade: editLoja.cidade?.trim() || null }).eq('id', editLoja.id)
     setEditLoja(null); recarregar()
   }
 
@@ -331,7 +331,7 @@ function Termo({ lista, filiais, recarregar }: { lista: Colaborador[]; filiais: 
       )}
       {master && lojasUsadas.length > 0 && (
         <details className="cartao">
-          <summary style={{ cursor: 'pointer', fontWeight: 700 }}>🏪 Dados das lojas no termo (cidade, endereço, CNPJ)</summary>
+          <summary style={{ cursor: 'pointer', fontWeight: 700 }}>🏪 Dados das lojas no termo (razão social, cidade, endereço, CNPJ)</summary>
           <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'grid', gap: 6 }}>
             {lojasUsadas.map((f) => (
               <li key={f.id} className="linha-tom" style={{ display: 'grid', gap: 6 }}>
@@ -342,12 +342,13 @@ function Termo({ lista, filiais, recarregar }: { lista: Colaborador[]; filiais: 
                       <div className="campo curto"><label htmlFor="lj-cid">Cidade</label><input id="lj-cid" value={editLoja.cidade ?? ''} onChange={(e) => setEditLoja({ ...editLoja, cidade: e.target.value })} /></div>
                       <div className="campo curto"><label htmlFor="lj-cnpj">CNPJ</label><input id="lj-cnpj" inputMode="numeric" value={editLoja.cnpj ?? ''} onChange={(e) => setEditLoja({ ...editLoja, cnpj: e.target.value })} /></div>
                     </div>
+                    <div className="campo"><label htmlFor="lj-rz">Razão social</label><input id="lj-rz" value={editLoja.razao_social ?? ''} onChange={(e) => setEditLoja({ ...editLoja, razao_social: e.target.value })} placeholder="VENDRAMINI FILHOS LTDA" /></div>
                     <div className="campo"><label htmlFor="lj-end">Endereço</label><input id="lj-end" value={editLoja.endereco ?? ''} onChange={(e) => setEditLoja({ ...editLoja, endereco: e.target.value })} placeholder="Rua, número, bairro" /></div>
                     <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="botao">Salvar</button><button type="button" className="botao-sec" onClick={() => setEditLoja(null)}>Cancelar</button></div>
                   </form>
                 ) : (
                   <button type="button" className="link-linha" style={{ textAlign: 'left' }} onClick={() => setEditLoja(f)}>
-                    <strong>{f.codigo} · {f.nome}</strong> · {f.cidade ?? 'sem cidade'} · {f.endereco ?? <em>sem endereço</em>} · {f.cnpj ? `CNPJ ${f.cnpj}` : <em>sem CNPJ</em>} ✏️
+                    <strong>{f.codigo} · {f.nome}</strong> · {f.razao_social ?? <em>razão social do modelo</em>} · {f.cidade ?? 'sem cidade'} · {f.endereco ?? <em>sem endereço</em>} · {f.cnpj ? `CNPJ ${f.cnpj}` : <em>sem CNPJ</em>} ✏️
                   </button>
                 )}
               </li>
