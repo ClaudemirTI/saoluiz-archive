@@ -3,14 +3,14 @@ import { reaisPorExtenso } from './extenso'
 
 // Termo Aditivo 5x2 (texto revisado enviado pelo RH em 17/12/2026). Campos vazios saem com linha para preencher à mão.
 export interface Colaborador {
-  id: number; nome: string; cpf: string; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
+  id: number; nome: string; cpf: string | null; matricula?: string | null; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
   filial_id: number | null; turno: string | null; dias_trabalho: string | null; dias_repouso: string | null; entrada: string | null
   intervalo_inicio: string | null; intervalo_fim: string | null; saida: string | null; domingo_inicio: string | null; domingo_fim: string | null; ativo: boolean
 }
 export interface FilialTermo { id: number; codigo: string; nome: string; cidade: string | null; endereco: string | null; cnpj: string | null; razao_social: string | null }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-export const cpfFmt = (c: string) => c.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+export const cpfFmt = (c: string | null) => (c ?? '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
 const cnpjFmt = (c: string | null) => (c ? c.replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : '')
 const moeda = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
