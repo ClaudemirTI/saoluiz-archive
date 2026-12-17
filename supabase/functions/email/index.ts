@@ -32,8 +32,15 @@ function imap(c: Cred) {
   });
 }
 
+function detalhe(e: unknown) {
+  const x = e as { message?: string; responseText?: string; serverResponseCode?: string; authenticationFailed?: boolean; code?: string; response?: string };
+  return JSON.stringify({ m: x?.message, rt: x?.responseText, src: x?.serverResponseCode, auth: x?.authenticationFailed, code: x?.code, resp: x?.response });
+}
 function erroAmigavel(e: unknown): string {
+  const x = e as { authenticationFailed?: boolean; serverResponseCode?: string; responseCode?: number; code?: string };
+  if (x?.authenticationFailed || x?.serverResponseCode === "AUTHENTICATIONFAILED" || x?.code === "EAUTH" || x?.responseCode === 535) return "Usuário ou senha do e-mail não aceitos pelo servidor.";
   const m = String((e as { responseText?: string; message?: string })?.responseText ?? (e as Error)?.message ?? e);
+  if (/upgrade connection/i.test(m)) return "Esta porta pede STARTTLS, que não funciona aqui. Use a porta 993 (entrada) e 465 (envio).";
   if (/auth|login|credential|password|senha|invalid/i.test(m)) return "Usuário ou senha do e-mail não aceitos pelo servidor.";
   if (/ENOTFOUND|getaddrinfo|dns/i.test(m)) return "Servidor de e-mail não encontrado. Confira o endereço.";
   if (/timeout|timed out|ETIMEDOUT|ECONNREFUSED|ECONNRESET/i.test(m)) return "O servidor de e-mail não respondeu. Confira o endereço e a porta.";
@@ -99,7 +106,7 @@ Deno.serve(async (req: Request) => {
       });
       await t.sendMail(msg);
     } catch (e) {
-      console.error("smtp", String((e as Error)?.message ?? e));
+      console.error("smtp", detalhe(e));
       return json({ erro: `Não enviado: ${erroAmigavel(e)}` }, 502);
     }
     // guarda uma cópia em "Enviados" (se der; o e-mail já foi enviado)
@@ -119,7 +126,7 @@ Deno.serve(async (req: Request) => {
   try {
     await cl.connect();
   } catch (e) {
-    console.error("imap connect", String((e as Error)?.message ?? e));
+    console.error("imap connect", detalhe(e));
     return json({ erro: erroAmigavel(e) }, 502);
   }
   try {
@@ -129,7 +136,7 @@ Deno.serve(async (req: Request) => {
         try {
           await nodemailer.createTransport({ host: c.smtp_host, port: c.smtp_porta ?? 465, secure: smtpSeguro(c), auth: { user: c.usuario, pass: c.senha }, connectionTimeout: 15000 }).verify();
           smtp = "ok";
-        } catch (e) { smtp = erroAmigavel(e); }
+        } catch (e) { console.error("smtp verify", detalhe(e)); smtp = erroAmigavel(e); }
       }
       return json({ ok: true, imap: "ok", smtp });
     }
@@ -218,7 +225,7 @@ Deno.serve(async (req: Request) => {
 
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {
-    console.error("imap", acao, String((e as Error)?.message ?? e));
+    console.error("imap", acao, detalhe(e));
     return json({ erro: erroAmigavel(e) }, 502);
   } finally {
     try { await cl.logout(); } catch { /* já fechada */ }
