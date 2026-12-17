@@ -43,12 +43,13 @@ function lerCsv(txt: string): string[][] {
 }
 
 // as planilhas da folha vêm separadas: cada tipo traz o nome e um ou mais dados
-type Tipo = 'cargos' | 'cpf' | 'ctps' | 'admissao'
+type Tipo = 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
 const TIPOS: Record<Tipo, { nome: string; icone: string; campos: CampoId[] }> = {
   cargos: { nome: 'Cargos e salários', icone: '💼', campos: ['cargo', 'salario', 'setor', 'loja'] },
   cpf: { nome: 'CPF', icone: '🪪', campos: ['cpf'] },
   ctps: { nome: 'CTPS', icone: '📘', campos: ['ctps', 'ctps_serie'] },
   admissao: { nome: 'Admissão', icone: '📅', campos: ['admissao'] },
+  escala: { nome: 'Escala (setor e horário)', icone: '🗓️', campos: ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] },
 }
 // colunas que o sistema reconhece sozinho pelo título
 const CAMPOS = [
@@ -62,9 +63,34 @@ const CAMPOS = [
   { id: 'setor', nome: 'Setor', teste: (h: string) => /setor|departamento|secao|lotacao/.test(h) },
   { id: 'salario', nome: 'Salário', teste: (h: string) => /salario|remuneracao|valor/.test(h) },
   { id: 'loja', nome: 'Loja / filial', teste: (h: string) => /loja|filial|estabelecimento|unidade/.test(h) },
+  { id: 'turno', nome: 'Turno', teste: (h: string) => /turno|periodo/.test(h) },
+  { id: 'dias_trabalho', nome: 'Dias de trabalho', teste: (h: string) => /dias? (de )?trabalh|dias uteis|jornada/.test(h) },
+  { id: 'dias_repouso', nome: 'Dias de repouso / folga', teste: (h: string) => /repouso|folga|dsr/.test(h) },
+  { id: 'entrada', nome: 'Entrada', teste: (h: string) => /entrada|inicio jornada|^inicio$/.test(h) },
+  { id: 'intervalo_inicio', nome: 'Intervalo (início)', teste: (h: string) => /(saida|inicio).*(intervalo|almoco|refeicao)|intervalo.*(inicio|de)$|^almoco$/.test(h) },
+  { id: 'intervalo_fim', nome: 'Intervalo (fim)', teste: (h: string) => /(volta|retorno|fim).*(intervalo|almoco|refeicao)|intervalo.*(fim|ate)$/.test(h) },
+  { id: 'saida', nome: 'Saída', teste: (h: string) => /^saida$|saida final|fim jornada/.test(h) },
+  { id: 'domingo_inicio', nome: 'Domingo (início)', teste: (h: string) => /domingo.*(entrada|inicio|de)/.test(h) },
+  { id: 'domingo_fim', nome: 'Domingo (fim)', teste: (h: string) => /domingo.*(saida|fim|ate)/.test(h) },
 ] as const
 type CampoId = typeof CAMPOS[number]['id']
 const chaveNome = (s: string) => semAcento(s).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+
+// lotação: uma loja (filial) ou a própria empresa (ex.: SANTOS E VENDRAMINI) — valor 'f:ID' / 'e:ID'
+const lotacaoDe = (c: Colaborador) => (c.lotacao_empresa && c.empresa_id ? `e:${c.empresa_id}` : c.filial_id ? `f:${c.filial_id}` : '')
+const nomeLotacao = (c: Colaborador, filiais: FilialTermo[], empresas: EmpresaRH[]) => {
+  if (c.lotacao_empresa && c.empresa_id) return empresas.find((e) => e.id === c.empresa_id)?.razao_social ?? 'Empresa'
+  const f = filiais.find((x) => x.id === c.filial_id); return f ? `${f.codigo} · ${f.nome}` : null
+}
+const dadosLotacao = (v: string): { filial_id: number | null; empresa_id?: number; lotacao_empresa: boolean } => (v.startsWith('e:') ? { filial_id: null, empresa_id: Number(v.slice(2)), lotacao_empresa: true } : v.startsWith('f:') ? { filial_id: Number(v.slice(2)), lotacao_empresa: false } : { filial_id: null, lotacao_empresa: false })
+function OpcoesLotacao({ filiais, empresas }: { filiais: FilialTermo[]; empresas: EmpresaRH[] }) {
+  return (
+    <>
+      <optgroup label="Lojas">{filiais.map((x) => <option key={x.id} value={`f:${x.id}`}>{x.codigo} · {x.nome}</option>)}</optgroup>
+      {empresas.length > 0 && <optgroup label="Empresas">{empresas.map((x) => <option key={x.id} value={`e:${x.id}`}>{x.razao_social}</option>)}</optgroup>}
+    </>
+  )
+}
 
 // filtros de setor e cargo (os relatórios da folha não trazem setor: o RH preenche em "Turno e dias")
 function FiltroSetorCargo({ lista, setor, setSetor, cargo, setCargo, id }: { lista: Colaborador[]; setor: string; setSetor: (v: string) => void; cargo: string; setCargo: (v: string) => void; id: string }) {
@@ -137,7 +163,7 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
   const [modo, setModo] = useState<'' | 'importar' | 'novo' | number>('')
   const nomeF = (id: number | null) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : 'Sem loja' }
   const b = semAcento(busca)
-  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
+  const vis = lista.filter((c) => (!loja || (loja === '__sem' ? !lotacaoDe(c) : lotacaoDe(c) === loja)) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''} ${c.cargo ?? ''} ${c.setor ?? ''}`).includes(b)))
   const editando = typeof modo === 'number' ? lista.find((c) => c.id === modo) : undefined
   return (
     <>
@@ -146,13 +172,12 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
         <button type="button" className="botao-sec" onClick={() => setModo('novo')}>+ Colaborador</button>
       </div>
       {modo === 'importar' && <Importar filiais={filiais} lista={lista} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
-      {(modo === 'novo' || editando) && <FormColab atual={editando} filiais={filiais} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
+      {(modo === 'novo' || editando) && <FormColab atual={editando} filiais={filiais} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
       <div className="form-linha" style={{ alignItems: 'end' }}>
         <div className="campo"><label htmlFor="rh-busca">Buscar</label><input id="rh-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF, cargo ou setor" /></div>
         <div className="campo"><label htmlFor="rh-loja">Loja</label>
           <select id="rh-loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
-            <option value="">Todas</option>
-            {filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
+            <option value="">Todas</option><OpcoesLotacao filiais={filiais} empresas={empresas} /><option value="__sem">Sem loja definida</option>
           </select></div>
         <FiltroSetorCargo lista={lista} setor={setor} setSetor={setSetor} cargo={cargo} setCargo={setCargo} id="rh" />
       </div>
@@ -162,7 +187,7 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
             <li key={c.id} className={`linha-tom${c.ativo ? '' : ' tom-recusa'}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <span>
                 <strong>{c.nome}</strong>{!c.ativo && ' · inativo'}<br />
-                <span className="kpi-nota">{[c.matricula && `mat. ${c.matricula}`, c.cargo, c.setor, c.filial_id ? nomeF(c.filial_id) : null, empresas.find((e) => e.id === c.empresa_id)?.razao_social].filter(Boolean).join(' · ')} · {c.cpf ? `CPF ${cpfFmt(c.cpf)}` : 'sem CPF'}{c.salario != null ? ` · ${brl(Number(c.salario))}` : ''}</span>
+                <span className="kpi-nota">{[c.matricula && `mat. ${c.matricula}`, c.cargo, c.setor, nomeLotacao(c, filiais, empresas) ?? 'sem loja', !c.lotacao_empresa && empresas.find((e) => e.id === c.empresa_id) ? `empresa ${empresas.find((e) => e.id === c.empresa_id)!.razao_social}` : null].filter(Boolean).join(' · ')} · {c.cpf ? `CPF ${cpfFmt(c.cpf)}` : 'sem CPF'}{c.salario != null ? ` · ${brl(Number(c.salario))}` : ''}</span>
               </span>
               <button type="button" className="botao-sec" onClick={() => setModo(c.id)}>✏️ Editar</button>
             </li>
@@ -174,12 +199,12 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
   )
 }
 
-function FormColab({ atual, filiais, fechar, feito }: { atual?: Colaborador; filiais: FilialTermo[]; fechar: () => void; feito: () => void }) {
+function FormColab({ atual, filiais, empresas, fechar, feito }: { atual?: Colaborador; filiais: FilialTermo[]; empresas: EmpresaRH[]; fechar: () => void; feito: () => void }) {
   const { simulando } = useAuth()
   const v = (x: string | null | undefined) => x ?? ''
   const [f, setF] = useState({
     nome: v(atual?.nome), cpf: atual?.cpf ? cpfFmt(atual.cpf) : '', ctps: v(atual?.ctps), admissao: v(atual?.admissao), cargo: v(atual?.cargo), setor: v(atual?.setor),
-    salario: atual?.salario != null ? String(atual.salario).replace('.', ',') : '', filial_id: atual?.filial_id ? String(atual.filial_id) : '',
+    salario: atual?.salario != null ? String(atual.salario).replace('.', ',') : '', filial_id: atual ? lotacaoDe(atual) : '',
     turno: v(atual?.turno), dias_trabalho: v(atual?.dias_trabalho), dias_repouso: v(atual?.dias_repouso), entrada: v(atual?.entrada),
     intervalo_inicio: v(atual?.intervalo_inicio), intervalo_fim: v(atual?.intervalo_fim), saida: v(atual?.saida), domingo_inicio: v(atual?.domingo_inicio), domingo_fim: v(atual?.domingo_fim),
     ativo: atual?.ativo ?? true,
@@ -198,9 +223,9 @@ function FormColab({ atual, filiais, fechar, feito }: { atual?: Colaborador; fil
     const sal = f.salario.trim() ? valorBR(f.salario) : null
     if (f.salario.trim() && (sal == null || sal < 0)) { setErro('Salário inválido. Ex.: 1.850,00'); return }
     const n = (s: string) => s.trim() || null
-    const dados = {
+    const dados: Record<string, unknown> = {
       nome: f.nome.trim().toUpperCase(), cpf: cpf || null, ctps: n(f.ctps), admissao: f.admissao || null, cargo: n(f.cargo), setor: n(f.setor), salario: sal,
-      filial_id: f.filial_id ? Number(f.filial_id) : null, turno: n(f.turno), dias_trabalho: n(f.dias_trabalho), dias_repouso: n(f.dias_repouso),
+      ...dadosLotacao(f.filial_id), turno: n(f.turno), dias_trabalho: n(f.dias_trabalho), dias_repouso: n(f.dias_repouso),
       entrada: n(f.entrada), intervalo_inicio: n(f.intervalo_inicio), intervalo_fim: n(f.intervalo_fim), saida: n(f.saida), domingo_inicio: n(f.domingo_inicio), domingo_fim: n(f.domingo_fim), ativo: f.ativo,
     }
     const { error } = atual ? await supabase.from('rh_colaboradores').update(dados).eq('id', atual.id) : await supabase.from('rh_colaboradores').insert(dados)
@@ -217,7 +242,7 @@ function FormColab({ atual, filiais, fechar, feito }: { atual?: Colaborador; fil
         {campo('salario', 'Salário (R$)', { inputMode: 'decimal', placeholder: '0,00' }, true)}
         <div className="campo"><label htmlFor="rh-filial">Loja</label>
           <select id="rh-filial" value={f.filial_id} onChange={(e) => setF({ ...f, filial_id: e.target.value })}>
-            <option value="">—</option>{filiais.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}
+            <option value="">—</option><OpcoesLotacao filiais={filiais} empresas={empresas} />
           </select></div>
       </div>
       <details>
@@ -256,6 +281,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
         const linhas = await linhasDoPdf(await arquivo.arrayBuffer())
         const det = detectarTipo(linhas)
         const t = det ?? tipo!
+        if (t === 'escala') { setMsg({ tipo: 'erro', texto: 'Ainda não conheço o PDF da escala. Mande um exemplo para o Claude ajustar, ou use a planilha (.xlsx/.csv) da escala.' }); return }
         if (det && det !== tipo) { setTipo(det); setMsg({ tipo: 'ok', texto: `Este PDF é o relatório de ${TIPOS[det].nome}. Troquei o tipo para ele.` }) }
         const itens = lerRelatorio(t, linhas)
         if (!itens.length) { setMsg({ tipo: 'erro', texto: 'Não encontrei colaboradores neste PDF. Ele é um dos relatórios da folha (Admissão, Cargos e salários, CPF ou CTPS)?' }); return }
@@ -278,7 +304,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   }
 
   // cada linha (da planilha ou do PDF) vira um registro com o nome, a matrícula e o dado do tipo
-  interface Reg { nome: string; matricula: string; cpf?: string; ctps?: string; admissao?: string | null; cargo?: string; setor?: string; salario?: number | null; filial_id?: number | null; erro?: string }
+  interface Reg { nome: string; matricula: string; cpf?: string; ctps?: string; admissao?: string | null; cargo?: string; setor?: string; salario?: number | null; filial_id?: number | null; erro?: string; horario?: Record<string, string> }
   const cab = tabela?.[0].map(textoCel) ?? []
   const registros: Reg[] = !tipo ? [] : pdf
     ? pdf.itens.map((it) => ({ nome: it.nome, matricula: it.matricula, cpf: it.cpf, ctps: it.ctps, admissao: it.admissao, cargo: it.cargo, salario: it.salario, erro: it.erro, filial_id: lojaPadrao ? Number(lojaPadrao) : null }))
@@ -292,6 +318,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
         ctps: [textoCel(pega('ctps')), textoCel(pega('ctps_serie'))].filter(Boolean).join(' / série '),
         admissao: dataISO(pega('admissao')), cargo: textoCel(pega('cargo')), setor: textoCel(pega('setor')), salario: valorBR(pega('salario')),
         filial_id: fil?.id ?? (lojaPadrao ? Number(lojaPadrao) : null),
+        horario: Object.fromEntries((['turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] as const).map((k) => [k, textoCel(pega(k))])),
       }
     })
 
@@ -314,6 +341,11 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     } else if (tipo === 'admissao') {
       if (!r.admissao) return { ok: false, erro: 'data inválida', nome, existe: false }
       dados.admissao = r.admissao
+    } else if (tipo === 'escala') {
+      const hr = (v: string) => { const m = v.trim().match(/^(\d{1,2})[:h]?(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : v.trim() }
+      if (r.setor) dados.setor = r.setor.toUpperCase()
+      for (const [k, v] of Object.entries(r.horario ?? {})) if (v) dados[k] = ['turno', 'dias_trabalho', 'dias_repouso'].includes(k) ? v : hr(v)
+      if (Object.keys(dados).length <= (r.matricula ? 2 : 1)) return { ok: false, erro: 'sem setor e sem horário', nome, existe: false }
     } else {
       if (r.cargo) dados.cargo = r.cargo.toUpperCase()
       if (r.setor) dados.setor = r.setor.toUpperCase()
@@ -325,7 +357,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
     const candidatos = porMatric.length ? porMatric : r.cpf && lista.some((c) => c.cpf === r.cpf) ? lista.filter((c) => c.cpf === r.cpf) : porNome.get(chaveNome(nome)) ?? []
     if (candidatos.length > 1) return { ok: false, erro: `${candidatos.length} colaboradores com este nome — use a coluna de matrícula`, nome, existe: true }
     if (candidatos[0]) dados.id = candidatos[0].id
-    const resumo = tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
+    const resumo = tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
     return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!candidatos[0], resumo }
   })
@@ -357,7 +389,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
         <h3 style={{ margin: 0 }}>📥 Importar · {TIPOS[tipo].icone} {TIPOS[tipo].nome}</h3>
         <button type="button" className="link-linha" onClick={() => { setTipo(null); setTabela(null); setMsg(null) }}>trocar tipo</button>
       </div>
-      <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
+      <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {tipo === 'escala' ? 'setor, turno, dias e horários' : TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
       <input type="file" accept=".pdf,.xlsx,.csv" onChange={(e) => { const a = e.target.files?.[0]; if (a) ler(a); e.target.value = '' }} />
       {pdf && <div className="linha-tom"><strong>📄 Relatório da folha · {pdf.empresa.razao_social ?? 'empresa não identificada'}</strong>{pdf.empresa.cnpj ? ` · CNPJ ${pdf.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}` : ''} · {pdf.itens.length} colaborador(es). A ligação é pela matrícula.</div>}
       {msg && <div className={`aviso ${msg.tipo === 'erro' ? 'aviso-erro' : 'aviso-ok'}`}>{msg.texto}</div>}
@@ -412,7 +444,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
   const [imprimir, setImprimir] = useState<Colaborador[] | null>(null)
   const [editLoja, setEditLoja] = useState<FilialTermo | null>(null)
   const b = semAcento(busca)
-  const vis = lista.filter((c) => (!loja || String(c.filial_id ?? '') === loja) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''}`).includes(b)))
+  const vis = lista.filter((c) => (!loja || (loja === '__sem' ? !lotacaoDe(c) : lotacaoDe(c) === loja)) && passaSetorCargo(c, setor, cargo) && (!b || semAcento(`${c.nome} ${c.cpf ?? ''}`).includes(b)))
   const lojasUsadas = filiais.filter((f) => lista.some((c) => !c.empresa_id && c.filial_id === f.id))
   const empresasUsadas = empresas.filter((e) => lista.some((c) => c.empresa_id === e.id))
   const faltaLoja = [...lojasUsadas.filter((f) => !f.endereco || !f.cnpj).map((f) => `${f.codigo} · ${f.nome}`), ...empresasUsadas.filter((e) => !e.cidade || !e.endereco).map((e) => e.razao_social)]
@@ -504,7 +536,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
         <div className="form-linha" style={{ alignItems: 'end' }}>
           <div className="campo"><label htmlFor="tm-loja">Loja</label>
             <select id="tm-loja" value={loja} onChange={(e) => setLoja(e.target.value)}>
-              <option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
+              <option value="">Todas</option><OpcoesLotacao filiais={filiais} empresas={empresas} /><option value="__sem">Sem loja definida</option>
             </select></div>
           <FiltroSetorCargo lista={lista} setor={setor} setSetor={setSetor} cargo={cargo} setCargo={setCargo} id="tm" />
           <div className="campo"><label htmlFor="tm-busca">Colaborador</label><input id="tm-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome ou CPF" /></div>
@@ -516,7 +548,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
           <button type="button" className="botao-sec" disabled={!vis.length} onClick={() => setHorario('lote')}>🕒 Turno e dias para os da lista ({vis.length})</button>
         </div>
       </section>
-      {horario === 'lote' && <FormHorario titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
+      {horario === 'lote' && <FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {vis.map((c) => (
           <li key={c.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -525,7 +557,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
               <button type="button" className="botao-sec" onClick={() => setHorario(horario === c.id ? null : c.id)}>🕒 Turno e dias</button>
               <button type="button" className="botao-sec" onClick={() => setImprimir([c])}>🖨️ Imprimir</button>
             </span>
-            {horario === c.id && <div style={{ flexBasis: '100%' }}><FormHorario titulo={`🕒 ${c.nome}`} lote={[c]} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} /></div>}
+            {horario === c.id && <div style={{ flexBasis: '100%' }}><FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 ${c.nome}`} lote={[c]} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} /></div>}
           </li>
         ))}
       </ul>
@@ -548,11 +580,12 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
 // Turno, dias de trabalho/repouso e horários (cláusula quarta do termo): um colaborador ou todos da lista
 const CAMPOS_HORARIO = ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] as const
 type CampoHorario = typeof CAMPOS_HORARIO[number]
-function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Colaborador[]; fechar: () => void; feito: () => void }) {
+function FormHorario({ titulo, lote, filiais, empresas, fechar, feito }: { titulo: string; lote: Colaborador[]; filiais: FilialTermo[]; empresas: EmpresaRH[]; fechar: () => void; feito: () => void }) {
   const { simulando } = useAuth()
   const um = lote.length === 1 ? lote[0] : null
   const [f, setF] = useState<Record<CampoHorario, string>>(() => Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, um?.[k] ?? ''])) as Record<CampoHorario, string>)
   const [soVazios, setSoVazios] = useState(true)
+  const [lotacao, setLotacao] = useState(lote.length === 1 ? lotacaoDe(lote[0]) : '__manter')
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const hora = (v: string) => !v.trim() || /^([01]?\d|2[0-3])[:h]?[0-5]\d$/.test(v.trim())
@@ -567,12 +600,12 @@ function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Co
     const horas: CampoHorario[] = ['entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim']
     if (horas.some((k) => !hora(f[k]))) { setErro('Horário inválido. Use o formato 07:00.'); return }
     const dados = Object.fromEntries(CAMPOS_HORARIO.map((k) => [k, horas.includes(k) ? (f[k].trim() ? fmtHora(f[k]) : null) : k === 'setor' ? (f[k].trim().toUpperCase() || null) : (f[k].trim() || null)]))
-    const alvo = um ? lote : soVazios ? lote.filter((c) => !c.turno && !c.dias_trabalho) : lote
-    if (!um && !CAMPOS_HORARIO.some((k) => f[k].trim())) { setErro('Preencha pelo menos um campo.'); return }
+    const alvo = um ? lote : soVazios && CAMPOS_HORARIO.some((k) => k !== 'setor' && f[k].trim()) ? lote.filter((c) => !c.turno && !c.dias_trabalho) : lote
+    if (!um && !CAMPOS_HORARIO.some((k) => f[k].trim()) && lotacao === '__manter') { setErro('Preencha pelo menos um campo.'); return }
     if (!alvo.length) { setErro('Todos da lista já têm horário. Desmarque "só para quem está sem horário" para trocar de todos.'); return }
     setSalvando(true); setErro('')
     // no lote, campo em branco não apaga o que a pessoa já tem
-    const atualizar = um ? dados : Object.fromEntries(Object.entries(dados).filter(([, v]) => v != null))
+    const atualizar = { ...(um ? dados : Object.fromEntries(Object.entries(dados).filter(([, v]) => v != null))), ...(lotacao !== '__manter' ? dadosLotacao(lotacao) : {}) }
     const { error } = await supabase.from('rh_colaboradores').update(atualizar).in('id', alvo.map((c) => c.id))
     setSalvando(false)
     if (error) { setErro('Não foi possível salvar.'); return }
@@ -581,7 +614,15 @@ function FormHorario({ titulo, lote, fechar, feito }: { titulo: string; lote: Co
   return (
     <form className="cartao form" onSubmit={salvar} noValidate style={{ border: '2px solid var(--acento)', marginTop: 6 }}>
       <h3 style={{ margin: 0 }}>{titulo}</h3>
-      <div className="form-linha">{campo('setor', 'Setor (sai no termo)', 'Ex.: DEPÓSITO')}{campo('turno', 'Turno', 'Ex.: Manhã')}</div>
+      <div className="form-linha">
+        <div className="campo"><label htmlFor={`hr-loja-${um?.id ?? 'lote'}`}>Loja</label>
+          <select id={`hr-loja-${um?.id ?? 'lote'}`} value={lotacao} onChange={(e) => setLotacao(e.target.value)}>
+            {!um && <option value="__manter">— não mudar —</option>}
+            <option value="">Sem loja</option><OpcoesLotacao filiais={filiais} empresas={empresas} />
+          </select></div>
+        {campo('setor', 'Setor (sai no termo)', 'Ex.: DEPÓSITO')}
+      </div>
+      <div className="form-linha">{campo('turno', 'Turno', 'Ex.: Manhã')}</div>
       <div className="form-linha">{campo('dias_trabalho', 'Dias de trabalho', 'Ex.: segunda a sexta')}{campo('dias_repouso', 'Dias de repouso', 'Ex.: sábado e domingo')}</div>
       <div className="form-linha">{campo('entrada', 'Entrada', '07:00', true)}{campo('intervalo_inicio', 'Intervalo das', '11:00', true)}{campo('intervalo_fim', 'às', '12:00', true)}{campo('saida', 'Saída', '16:24', true)}</div>
       <div className="form-linha">{campo('domingo_inicio', 'Domingos das', '07:00', true)}{campo('domingo_fim', 'às', '13:00', true)}</div>

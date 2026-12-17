@@ -3,7 +3,7 @@ import { reaisPorExtenso } from './extenso'
 
 // Termo Aditivo 5x2 (texto revisado enviado pelo RH em 17/12/2026). Campos vazios saem com linha para preencher à mão.
 export interface Colaborador {
-  id: number; nome: string; cpf: string | null; matricula?: string | null; empresa_id?: number | null; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
+  id: number; nome: string; cpf: string | null; matricula?: string | null; empresa_id?: number | null; lotacao_empresa?: boolean; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
   filial_id: number | null; turno: string | null; dias_trabalho: string | null; dias_repouso: string | null; entrada: string | null
   intervalo_inicio: string | null; intervalo_fim: string | null; saida: string | null; domingo_inicio: string | null; domingo_fim: string | null; ativo: boolean
 }
