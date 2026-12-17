@@ -106,6 +106,15 @@ export const AREAS: Area[] = [
     pronta: true,
   },
   {
+    id: 'email',
+    nome: 'São Luiz Email',
+    grupo: 'Administrativo',
+    resumo: 'Ler e enviar seus e-mails aqui dentro, como no Thunderbird',
+    previsto: ['Caixa de entrada, pastas e busca', 'Responder, encaminhar e anexos', 'Várias contas por pessoa'],
+    icone: 'M3 5h18v14H3zM3 6l9 7 9-7',
+    pronta: true,
+  },
+  {
     id: 'dp',
     nome: 'Departamento Pessoal',
     grupo: 'Administrativo',
