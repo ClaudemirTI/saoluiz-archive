@@ -345,7 +345,7 @@ function Termo({ lista, filiais, recarregar }: { lista: Colaborador[]; filiais: 
   const master = usuario?.papel === 'master'
   const [loja, setLoja] = useState('')
   const [busca, setBusca] = useState('')
-  const [data, setData] = useState(hojeISO())
+  const [data, setData] = useState('')
   const [imprimir, setImprimir] = useState<Colaborador[] | null>(null)
   const [editLoja, setEditLoja] = useState<FilialTermo | null>(null)
   const b = semAcento(busca)
@@ -410,8 +410,9 @@ function Termo({ lista, filiais, recarregar }: { lista: Colaborador[]; filiais: 
               <option value="">Todas</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
             </select></div>
           <div className="campo"><label htmlFor="tm-busca">Colaborador</label><input id="tm-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome ou CPF" /></div>
-          <div className="campo curto"><label htmlFor="tm-data">Data do termo</label><input id="tm-data" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
+          <div className="campo curto"><label htmlFor="tm-data">Data do termo (rodapé)</label><input id="tm-data" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
         </div>
+        <p className="kpi-nota">{data ? `O termo sai com a data de ${new Date(`${data}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Sem data escolhida, o termo sai com "____ de ______________ de ______" para preencher à mão.'}{data && <> <button type="button" className="link-linha" onClick={() => setData('')}>limpar data</button></>}</p>
         <button type="button" className="botao" disabled={!vis.length} onClick={() => setImprimir(vis)} style={{ justifySelf: 'start' }}>🖨️ Imprimir {vis.length === lista.length ? 'todos' : 'os da lista'} ({vis.length})</button>
       </section>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
