@@ -197,7 +197,7 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
         <button type="button" className="botao" onClick={() => setModo('importar')}>📥 Importar planilha</button>
         <button type="button" className="botao-sec" onClick={() => setModo('novo')}>+ Colaborador</button>
       </div>
-      {modo === 'importar' && <Importar filiais={filiais} lista={lista} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
+      {modo === 'importar' && <Importar filiais={filiais} lista={lista} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} recarregarLista={recarregar} />}
       {(modo === 'novo' || editando) && <FormColab atual={editando} filiais={filiais} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
       <div className="form-linha" style={{ alignItems: 'end' }}>
         <div className="campo"><label htmlFor="rh-busca">Buscar</label><input id="rh-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF, cargo ou setor" /></div>
@@ -290,7 +290,8 @@ function FormColab({ atual, filiais, empresas, fechar, feito }: { atual?: Colabo
 }
 
 interface Linha { ok: boolean; erro?: string; dados?: Record<string, unknown>; nome: string; existe: boolean; resumo?: string; parecido?: string; outra?: boolean }
-function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: FilialTermo[]; lista: Colaborador[]; empresas: EmpresaRH[]; fechar: () => void; feito: () => void }) {
+function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: { filiais: FilialTermo[]; lista: Colaborador[]; empresas: EmpresaRH[]; fechar: () => void; feito: () => void; recarregarLista: () => void }) {
+  const [pulados, setPulados] = useState<string[]>([])
   const { simulando } = useAuth()
   const [tipo, setTipo] = useState<Tipo | null>(null)
   const [tabela, setTabela] = useState<unknown[][] | null>(null)
@@ -373,10 +374,14 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   const empresaId = !filialRel && pdf?.empresa.cnpj ? empresas.find((e) => e.cnpj === pdf.empresa.cnpj)?.id ?? null : null
   const porNome = new Map<string, Colaborador[]>()
   for (const c of lista) { const k = chaveNome(c.nome); porNome.set(k, [...(porNome.get(k) ?? []), c]) }
+  // CPF que aparece mais de uma vez no arquivo: só a primeira linha vale, as outras ficam de fora com aviso
+  const primeiroCpf = new Map<string, number>()
+  registros.forEach((r, i) => { if (r.cpf && !primeiroCpf.has(r.cpf)) primeiroCpf.set(r.cpf, i) })
   const linhas: Linha[] = registros.map((r, i) => {
     const nome = r.nome.replace(/\s+/g, ' ').trim().toUpperCase()
     if (nome.length < 3) return { ok: false, erro: 'sem nome', nome: nome || '(linha sem nome)', existe: false }
     if (r.erro) return { ok: false, erro: r.erro, nome, existe: false }
+    if ((tipo === 'cpf' || tipo === 'relacao') && r.cpf && primeiroCpf.get(r.cpf) !== i) return { ok: false, erro: `⚠️ CPF repetido no arquivo (também em ${registros[primeiroCpf.get(r.cpf)!].nome.toUpperCase()})`, nome, existe: false }
     const dados: Record<string, unknown> = { nome }
     if (r.matricula) dados.matricula = r.matricula
     if (tipo === 'cpf') {
@@ -404,7 +409,7 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       if (r.cargo) dados.cargo = r.cargo.toUpperCase()
       if (r.setor) dados.setor = r.setor.toUpperCase()
       if (r.salario != null) dados.salario = r.salario
-      if (r.filial_id) dados.filial_id = r.filial_id
+      if (filialRel || r.filial_id) dados.filial_id = filialRel?.id ?? r.filial_id
       if (!dados.cargo && dados.salario == null) return { ok: false, erro: 'sem cargo e sem salário', nome, existe: false }
     }
     // ligação: matrícula → CPF → nome. Pelo nome, nunca liga a alguém que já tem OUTRO CPF.
@@ -420,6 +425,10 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       if (par.length > 1) return { ok: false, erro: `parecido com ${par.length} do cadastro (${par.map((c) => c.nome).join(', ')}) — confira o nome`, nome, existe: false }
       if (par[0]) { parecido = par[0]; if (!outras.has(i)) dados.id = par[0].id }
     }
+    if ((tipo === 'cpf' || tipo === 'relacao') && r.cpf) {
+      const dono = lista.find((c) => c.cpf === r.cpf && c.id !== dados.id)
+      if (dono) return { ok: false, erro: `⚠️ CPF já é de ${dono.nome}${dono.matricula ? ` (mat. ${dono.matricula})` : ''}`, nome, existe: false }
+    }
     const resumo = tipo === 'relacao' ? [dados.cargo, cpfFmt(r.cpf ?? ''), dados.admissao ? new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR') : null].filter(Boolean).join(' · ') : tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
     return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!dados.id, resumo, parecido: parecido?.nome, outra: outras.has(i) }
@@ -429,9 +438,18 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
   async function gravar() {
     if (simulando) { setMsg({ tipo: 'erro', texto: 'Modo "Ver como": nada é gravado.' }); return }
     setSalvando(true)
-    const { error } = await supabase.rpc('rh_importar', { p_tipo: tipo, p_linhas: validas.map((l) => l.dados), p_empresa: pdf?.empresa.razao_social && !filialRel ? pdf.empresa : null })
+    const { data: res, error } = await supabase.rpc('rh_importar', { p_tipo: tipo, p_linhas: validas.map((l) => l.dados), p_empresa: pdf?.empresa.razao_social && !filialRel ? pdf.empresa : null })
     setSalvando(false)
     if (error) { setMsg({ tipo: 'erro', texto: error.message.includes('duplicate') || error.code === '23505' ? 'Algum CPF ou matrícula já pertence a outro colaborador. Confira a planilha.' : 'Não foi possível gravar. Confira a planilha.' }); return }
+    const r = res as { novos: number; atualizados: number; pulados?: { nome: string; motivo: string }[] }
+    const fora = (r.pulados ?? []).length + (linhas.length - validas.length)
+    if (fora) {
+      // grava o resto e deixa os avisos na tela
+      setPulados([...(r.pulados ?? []).map((p) => `${p.nome}: ${p.motivo}`), ...linhas.filter((l) => !l.ok).map((l) => `${l.nome}: ${l.erro}`)])
+      setMsg({ tipo: 'ok', texto: `✔ Gravado: ${r.novos} novo(s) e ${r.atualizados} atualizado(s). ⚠️ ${fora} ficaram de fora — veja abaixo.` })
+      setTabela(null); setPdf(null); recarregarLista()
+      return
+    }
     feito()
   }
 
@@ -458,6 +476,13 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
       {escalaHtml && <div className="linha-tom"><strong>🗓️ {escalaHtml.titulo}</strong> · {escalaHtml.periodo} · {escalaHtml.total} colaborador(es). A ligação é pelo nome; os dias vêm das folgas da semana.</div>}
       {pdf && <div className="linha-tom"><strong>📄 Relatório da folha · {pdf.empresa.razao_social ?? 'empresa não identificada'}</strong>{pdf.empresa.cnpj ? ` · CNPJ ${pdf.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}` : ''} · {pdf.itens.length} colaborador(es). A ligação é pela matrícula.</div>}
       {msg && <div className={`aviso ${msg.tipo === 'erro' ? 'aviso-erro' : 'aviso-ok'}`}>{msg.texto}</div>}
+      {pulados.length > 0 && (
+        <div className="aviso-alerta" style={{ display: 'grid', gap: 4 }}>
+          <strong>⚠️ Ficaram de fora ({pulados.length}) — confira na folha:</strong>
+          <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 240, overflow: 'auto' }}>{pulados.map((p, i) => <li key={i}>{p}</li>)}</ul>
+          <button type="button" className="link-linha" style={{ justifySelf: 'start' }} onClick={() => setPulados([])}>ok, entendi</button>
+        </div>
+      )}
       {(tabela || pdf) && (
         <>
           {tabela && <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
@@ -474,8 +499,8 @@ function Importar({ filiais, lista, empresas, fechar, feito }: { filiais: Filial
                 </select></div>
             )}
           </div>}
-          {pdf && tipo === 'relacao' && filialRel && <div className="linha-tom tom-ok">🏪 Loja pelo CNPJ do relatório: <strong>{filialRel.codigo} · {filialRel.nome}</strong></div>}
-          {pdf && (tipo === 'cargos' || (tipo === 'relacao' && !filialRel)) && (
+          {pdf && (tipo === 'relacao' || tipo === 'cargos') && filialRel && <div className="linha-tom tom-ok">🏪 Loja pelo CNPJ do relatório: <strong>{filialRel.codigo} · {filialRel.nome}</strong></div>}
+          {pdf && (tipo === 'cargos' || tipo === 'relacao') && !filialRel && (
             <div className="campo"><label htmlFor="map-loja-pdf">Loja desses colaboradores (opcional)</label>
               <select id="map-loja-pdf" value={lojaPadrao} onChange={(e) => setLojaPadrao(e.target.value)}>
                 <option value="">— não definir —</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
