@@ -6,7 +6,8 @@ import { useAuth } from '../auth'
 import { brl } from '../hort/comum'
 import { FolhaTermo, cpfFmt, type Colaborador, type FilialTermo, type EmpresaRH } from '../rh/TermoAditivo'
 import { linhasDoPdf, lerRelatorio, empresaDoRelatorio, detectarTipo, type ItemLido, type EmpresaLida } from '../rh/relatoriosFolha'
-import { lerEscalaHtml, ehEscalaHtml } from '../rh/escalaHtml'
+import { lerEscalaHtml, ehEscalaHtml, type EscalaHtml } from '../rh/escalaHtml'
+import { lerEscalaPdf, ehEscalaPdf } from '../rh/escalaPdf'
 
 // Recursos Humanos: cadastro de colaboradores (importado da folha) e termo aditivo 5x2 preenchido sozinho.
 // pendente: entrou pela escala e ainda não veio nos relatórios da folha (sem matrícula e sem CPF)
@@ -304,15 +305,38 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
   // linhas que o RH marcou como "é outra pessoa" (nome parecido com alguém do cadastro)
   const [outras, setOutras] = useState<Set<number>>(new Set())
 
+  // escala semanal (do .html novo ou do PDF da versão antiga): mesma tabela, mesmo importador
+  function usarEscala(e: EscalaHtml, arquivo: File) {
+    if (tipo !== 'escala') setTipo('escala')
+    setEscalaHtml({ titulo: e.titulo, periodo: e.periodo, total: e.total })
+    // loja pelo número no nome do arquivo (ex.: "..._66.pdf" = loja 66), só para quem entrar como novo
+    const cod = arquivo.name.match(/(\d{2})\D*\.\w+$/)?.[1]
+    const fil = cod ? filiais.find((f) => f.codigo === cod) : undefined
+    setLojaPadrao(fil ? String(fil.id) : '')
+    const cabE = e.linhas[0].map(semAcento)
+    const mE: Partial<Record<CampoId, number>> = {}
+    for (const c of CAMPOS.filter((c) => c.id === 'nome' || TIPOS.escala.campos.includes(c.id))) {
+      const i = cabE.findIndex((h, idx) => c.teste(h) && !Object.values(mE).includes(idx)); if (i >= 0) mE[c.id] = i
+    }
+    setMapa(mE); setTabela(e.linhas)
+  }
+
   async function ler(arquivo: File) {
     setMsg(null); setPdf(null); setTabela(null); setEscalaHtml(null); setOutras(new Set())
     // relatório da folha em PDF (Admissão, Cargos e salários, CPF, CTPS)
     if (/\.pdf$/i.test(arquivo.name)) {
       try {
-        const linhas = await linhasDoPdf(await arquivo.arrayBuffer())
+        const bytes = await arquivo.arrayBuffer()
+        const linhas = await linhasDoPdf(bytes.slice(0))
+        // escala da versão antiga do sistema de Escalas (folgas pela cor de cada dia)
+        if (ehEscalaPdf(linhas)) {
+          const e = await lerEscalaPdf(bytes.slice(0))
+          if (!e.total) { setMsg({ tipo: 'erro', texto: 'Não encontrei colaboradores nesta escala.' }); return }
+          usarEscala(e, arquivo); return
+        }
         const det = detectarTipo(linhas)
         const t = det ?? tipo!
-        if (t === 'escala') { setMsg({ tipo: 'erro', texto: 'Ainda não conheço o PDF da escala. Mande um exemplo para o Claude ajustar, ou use a planilha (.xlsx/.csv) da escala.' }); return }
+        if (t === 'escala') { setMsg({ tipo: 'erro', texto: 'Este PDF não parece a escala semanal do sistema de Escalas. Use o PDF "Escala semanal · Todos os setores" ou o .html da escala.' }); return }
         if (det && det !== tipo) { setTipo(det); setMsg({ tipo: 'ok', texto: `Este PDF é o relatório de ${TIPOS[det].nome}. Troquei o tipo para ele.` }) }
         const itens = lerRelatorio(t, linhas)
         if (!itens.length) { setMsg({ tipo: 'erro', texto: 'Não encontrei colaboradores neste PDF. Ele é um dos relatórios da folha (Admissão, Cargos e salários, CPF ou CTPS)?' }); return }
@@ -327,14 +351,7 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       if (!ehEscalaHtml(txt)) { setMsg({ tipo: 'erro', texto: 'Este .html não parece a escala exportada do sistema de Escalas.' }); return }
       const e = lerEscalaHtml(txt)
       if (!e.total) { setMsg({ tipo: 'erro', texto: 'Não encontrei colaboradores nesta escala.' }); return }
-      if (tipo !== 'escala') setTipo('escala')
-      setEscalaHtml({ titulo: e.titulo, periodo: e.periodo, total: e.total })
-      const cabE = e.linhas[0].map(semAcento)
-      const mE: Partial<Record<CampoId, number>> = {}
-      for (const c of CAMPOS.filter((c) => c.id === 'nome' || TIPOS.escala.campos.includes(c.id))) {
-        const i = cabE.findIndex((h, idx) => c.teste(h) && !Object.values(mE).includes(idx)); if (i >= 0) mE[c.id] = i
-      }
-      setMapa(mE); setTabela(e.linhas); return
+      usarEscala(e, arquivo); return
     }
     try { t = /\.xlsx$/i.test(arquivo.name) ? (await readSheet(arquivo)) as unknown[][] : lerCsv(await arquivo.text()) }
     catch { setMsg({ tipo: 'erro', texto: 'Não consegui ler o arquivo. Use PDF da folha, .xlsx ou .csv.' }); return }
@@ -405,6 +422,7 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       if (r.setor) dados.setor = r.setor.toUpperCase()
       for (const [k, v] of Object.entries(r.horario ?? {})) if (v) dados[k] = ['turno', 'dias_trabalho', 'dias_repouso'].includes(k) ? v : hr(v)
       if (Object.keys(dados).length <= (r.matricula ? 2 : 1)) return { ok: false, erro: 'sem setor e sem horário', nome, existe: false }
+      if (escalaHtml && lojaPadrao) dados.filial_id = Number(lojaPadrao) // só vale para quem entra como novo ou está sem loja
     } else {
       if (r.cargo) dados.cargo = r.cargo.toUpperCase()
       if (r.setor) dados.setor = r.setor.toUpperCase()
@@ -472,7 +490,13 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       </div>
       <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {tipo === 'escala' ? 'setor, turno, dias e horários' : TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
       <input type="file" accept={tipo === 'escala' ? '.html,.htm,.pdf,.xlsx,.csv' : '.pdf,.xlsx,.csv'} onChange={(e) => { const a = e.target.files?.[0]; if (a) ler(a); e.target.value = '' }} />
-      {tipo === 'escala' && !tabela && <p className="kpi-nota">🗓️ Da escala semanal, use o arquivo <strong>.html</strong> baixado no sistema de Escalas (botão de imprimir a escala). Cada setor e loja vem num arquivo; importe um de cada vez. Quem não está no cadastro entra como <strong>⏳ pendente</strong> (sem matrícula e CPF) e é completado quando vier nos relatórios da folha.</p>}
+      {tipo === 'escala' && !tabela && <p className="kpi-nota">🗓️ Da escala semanal, use o <strong>.html</strong> do sistema de Escalas novo ou o <strong>PDF</strong> "Escala semanal · Todos os setores" da versão antiga. Cada setor e loja vem num arquivo; importe um de cada vez. Quem não está no cadastro entra como <strong>⏳ pendente</strong> (sem matrícula e CPF) e é completado quando vier nos relatórios da folha.</p>}
+      {escalaHtml && (
+        <div className="campo"><label htmlFor="esc-loja">Loja desta escala (só para quem entrar como novo ou estiver sem loja)</label>
+          <select id="esc-loja" value={lojaPadrao} onChange={(e) => setLojaPadrao(e.target.value)}>
+            <option value="">— não definir —</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
+          </select></div>
+      )}
       {escalaHtml && <div className="linha-tom"><strong>🗓️ {escalaHtml.titulo}</strong> · {escalaHtml.periodo} · {escalaHtml.total} colaborador(es). A ligação é pelo nome; os dias vêm das folgas da semana.</div>}
       {pdf && <div className="linha-tom"><strong>📄 Relatório da folha · {pdf.empresa.razao_social ?? 'empresa não identificada'}</strong>{pdf.empresa.cnpj ? ` · CNPJ ${pdf.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}` : ''} · {pdf.itens.length} colaborador(es). A ligação é pela matrícula.</div>}
       {msg && <div className={`aviso ${msg.tipo === 'erro' ? 'aviso-erro' : 'aviso-ok'}`}>{msg.texto}</div>}
