@@ -5,6 +5,7 @@ import { lerNFe, type NotaLida } from '../hort/nfe'
 import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 import { BotaoLerCodigo } from './LeitorCodigo'
 import { Balanco, HistoricoBalancos } from './Balanco'
+import { BotaoListaCompras } from './ListaCompras'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
 export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
@@ -105,6 +106,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
           <button type="button" className="botao" onClick={() => setModo('novo')}>+ Cadastrar produto</button>
           <button type="button" className="botao-sec" onClick={() => setModo('xml')}>📄 Importar XML da NF</button>
           <button type="button" className="botao-sec" onClick={() => setModo('balanco')}>📋 Fazer balanço</button>
+          <BotaoListaCompras produtos={produtos} nomeClasse={nomeClasse} />
         </div>
       )}
       {(modo === 'novo' || editar) && <FormProduto atual={editar ?? undefined} fechar={() => { setModo(''); setEditar(null) }} feito={() => { setModo(''); setEditar(null); recarregar() }} />}
@@ -115,7 +117,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
 
       {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
       {modo !== 'balanco' && (<>
-      {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map(rotuloProduto).join(', ')}</div>}
+      {abaixo.length > 0 && <div className="aviso aviso-erro" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}><span>⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map(rotuloProduto).join(', ')}</span>{!gerenciar && <BotaoListaCompras produtos={produtos} nomeClasse={nomeClasse} />}</div>}
       <div className="campo" style={{ maxWidth: 420 }}><label htmlFor="pt-busca">Buscar produto</label>
         <div style={{ display: 'flex', gap: 6 }}>
           <input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse ou código de barras" style={{ flex: 1, minWidth: 0 }} />

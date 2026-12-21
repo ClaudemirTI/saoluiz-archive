@@ -657,3 +657,29 @@ tr + tr td { border-top: 1px solid var(--borda); }
 
 /* código de barras (EAN) do produto */
 .cod-barras { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; letter-spacing: 0.5px; color: var(--texto); }
+
+/* Lista de compras do Estoque TI (prévia + impressão) */
+.compras-fundo { position: fixed; inset: 0; z-index: 2000; background: rgba(20, 20, 20, .72); overflow-y: auto; padding: 0 12px 32px; }
+.compras-folha { max-width: 210mm; margin: 0 auto; background: #fff; color: #1a1a1a; font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; line-height: 1.3; padding: 10mm; box-shadow: 0 10px 40px rgba(0,0,0,.35); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.compras-topo { display: flex; align-items: center; gap: 4mm; border-bottom: 1.2mm solid #ffcc00; padding-bottom: 3mm; margin-bottom: 4mm; }
+.compras-topo img { height: 13mm; width: auto; }
+.compras-topo div { display: grid; }
+.compras-topo strong { font-size: 15pt; color: #1a1a1a; }
+.compras-topo span { font-size: 8.5pt; color: #555; }
+.compras-tabela { width: 100%; border-collapse: collapse; }
+.compras-tabela th { background: #1a1a1a; color: #fff; font-size: 8pt; text-transform: uppercase; letter-spacing: .03em; text-align: left; padding: 1.6mm 2mm; }
+.compras-tabela td { border-bottom: .3mm solid #e3e0da; padding: 1.8mm 2mm; vertical-align: top; color: #1a1a1a; }
+.compras-tabela tr:nth-child(even) td { background: #faf8f4; }
+.compras-tabela small { color: #666; font-size: 7.5pt; }
+.compras-tabela .n { text-align: right; white-space: nowrap; }
+.compras-tabela .mono { font-family: Consolas, monospace; white-space: nowrap; }
+.compras-tabela .caixa span { display: inline-block; width: 4mm; height: 4mm; border: .4mm solid #1a1a1a; border-radius: .6mm; }
+.compras-tabela tfoot td { border-top: .6mm solid #1a1a1a; border-bottom: 0; font-size: 10pt; padding-top: 2.5mm; }
+.compras-nota { font-size: 8pt; color: #666; margin: 3mm 0 0; }
+@media print {
+  @page compras { size: A4; margin: 0; }
+  body.com-compras > :not(.compras-fundo) { display: none !important; }
+  body.com-compras .compras-fundo { position: static; background: none; padding: 0; overflow: visible; }
+  body.com-compras .os-barra { display: none; }
+  body.com-compras .compras-folha { page: compras; box-shadow: none; max-width: none; width: 210mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+}
