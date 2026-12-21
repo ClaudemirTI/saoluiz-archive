@@ -146,7 +146,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   {p.foto_path && urls[p.foto_path] ? <button type="button" onClick={() => setGrande(urls[p.foto_path!])} style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><img src={urls[p.foto_path]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, display: 'block' }} /></button> : <span style={{ fontSize: 30 }} aria-hidden="true">🧰</span>}
-                  <span><strong>{p.nome}</strong> <MarcaModelo p={p} /><br /><span className="kpi-nota">{p.ean ? <><span className="cod-barras">▮▯▮ {p.ean}</span> · </> : ''}{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
+                  <span><strong>{p.nome}</strong> <MarcaModelo p={p} /><br /><span className="kpi-nota">{p.ean ? <><span className="cod-barras">▮▯▮ {p.ean}</span> · </> : ''}{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · valor unitário {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
                 <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -172,7 +172,7 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
   const { classes, recarregarClasses } = useClasses()
   const [f, setF] = useState({ marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', serie: atual?.numero_serie ?? '', obs: atual?.observacao ?? '',
     grupo: atual?.grupo_id ? String(atual.grupo_id) : '', subgrupo: atual?.subgrupo_id ? String(atual.subgrupo_id) : '',
-    nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', ativo: atual?.ativo ?? true })
+    nome: atual?.nome ?? nomeInicial ?? '', categoria: atual?.categoria ?? '', unidade: atual?.unidade ?? 'un', ean: atual?.ean ?? '', minimo: atual ? String(atual.estoque_minimo).replace('.', ',') : '0', valor: atual && Number(atual.custo_medio) ? Number(atual.custo_medio).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '', ativo: atual?.ativo ?? true })
   const [erro, setErro] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -180,6 +180,9 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
     e.preventDefault()
     if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (f.nome.trim().length < 2) { setErro('Preencha o nome.'); return }
+    const valorTxt = f.valor.trim().replace(/\s|R\$/g, '')
+    const valor = valorTxt === '' ? null : Number(valorTxt.includes(',') ? valorTxt.replace(/\./g, '').replace(',', '.') : valorTxt)
+    if (valor != null && (!Number.isFinite(valor) || valor < 0)) { setErro('Valor unitário inválido.'); return }
     setSalvando(true)
     let foto_path = atual?.foto_path ?? null
     if (foto) {
@@ -187,9 +190,15 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
     }
     const dados = { foto_path, nome: f.nome.trim(), categoria: f.categoria || null, marca: f.marca.trim() || null, modelo: f.modelo.trim() || null, numero_serie: f.serie.trim() || null, observacao: f.obs.trim() || null, grupo_id: f.grupo ? Number(f.grupo) : null, subgrupo_id: f.subgrupo ? Number(f.subgrupo) : null, unidade: f.unidade, ean: f.ean.trim() || null, estoque_minimo: Number(f.minimo.replace(',', '.')) || 0, ativo: f.ativo }
     const r = atual ? await supabase.from('ti_produtos').update(dados).eq('id', atual.id).select('id').single() : await supabase.from('ti_produtos').insert(dados).select('id').single()
+    if (r.error) { setSalvando(false); setErro(r.error.code === '23505' ? 'Já existe produto com esse código de barras.' : 'Não foi possível salvar.'); return }
+    const id = (r.data as { id: number }).id
+    // valor unitário = custo médio (balanço e relatórios); as próximas entradas com valor recalculam a média
+    if (valor != null && valor !== Number(atual?.custo_medio ?? 0)) {
+      const v = await supabase.rpc('ti_definir_valor_unitario', { p_produto: id, p_valor: valor })
+      if (v.error) { setSalvando(false); setErro('Produto salvo, mas não foi possível gravar o valor unitário.'); return }
+    }
     setSalvando(false)
-    if (r.error) { setErro(r.error.code === '23505' ? 'Já existe produto com esse código de barras.' : 'Não foi possível salvar.'); return }
-    feito((r.data as { id: number }).id)
+    feito(id)
   }
   return (
     <form className="cartao form" onSubmit={salvar} noValidate>
@@ -215,6 +224,7 @@ function FormProduto({ atual, nomeInicial, fechar, feito }: { atual?: ProdutoTI;
       <div className="form-linha">
         <div className="campo curto"><label htmlFor="fp-un">Unidade</label><select id="fp-un" value={f.unidade} onChange={(e) => setF({ ...f, unidade: e.target.value })}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select></div>
         <div className="campo curto"><label htmlFor="fp-min">Estoque mínimo</label><input id="fp-min" inputMode="decimal" value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value })} /></div>
+        <div className="campo curto"><label htmlFor="fp-valor">Valor unitário (R$)</label><input id="fp-valor" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} placeholder="0,00" /></div>
         <div className="campo"><label htmlFor="fp-ean">Código de barras (opcional)</label>
           <div style={{ display: 'flex', gap: 6 }}>
             <input id="fp-ean" inputMode="numeric" value={f.ean} onChange={(e) => setF({ ...f, ean: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
