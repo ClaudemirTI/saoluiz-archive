@@ -4,13 +4,13 @@ import { reaisPorExtenso } from './extenso'
 // Termo Aditivo 5x2 (texto revisado enviado pelo RH em 17/12/2026). Campos vazios saem com linha para preencher à mão.
 
 /** Sem turno cadastrado (escala da versão antiga não tem turno): sai pela entrada —
- *  antes das 10:00 = Manhã, das 10:00 em diante = Tarde. */
+ *  antes das 10:00 = 1º turno, das 10:00 em diante = 2º turno. */
 function turnoDoTermo(c: { turno: string | null; entrada: string | null }): string | null {
   const t = c.turno?.trim()
   if (t) return t
   const m = /^(\d{1,2}):(\d{2})/.exec(c.entrada?.trim() ?? '')
   if (!m) return null
-  return Number(m[1]) * 60 + Number(m[2]) < 600 ? 'Manhã' : 'Tarde'
+  return Number(m[1]) * 60 + Number(m[2]) < 600 ? '1º turno' : '2º turno'
 }
 
 export interface Colaborador {
