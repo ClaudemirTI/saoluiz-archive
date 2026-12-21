@@ -139,30 +139,30 @@
 }
 
 [data-tema='vice'] {
-  /* Vice: noite de Miami — roxo profundo, rosa neon e pôr do sol laranja */
-  --fundo: #12061f;
-  --fundo-2: #180a2a;
-  --cartao: #1f0d36;
-  --cartao-2: #27113f;
-  --cartao-3: #321650;
-  --borda: #3d1d5e;
-  --borda-2: #55287f;
-  --texto: #fff3fb;
-  --texto-2: #f0cde6;
-  --apagado: #c7a8da;
-  --acento: #ff3ea5;
-  --acento-forte: #ff6fbd;
-  --acento-texto: #ff86c8;
-  --sobre-acento: #1a0514;
-  --acento-suave: #3d1035;
-  --alerta: #ff6b6b;
-  --alerta-fundo: #3d0f1f;
-  --alerta-texto: #ffc2c8;
-  --alerta-borda: #6a1b33;
-  color-scheme: dark;
+  /* Vice: fundo branco com letras e gráficos em neon (rosa, roxo e laranja de pôr do sol) */
+  --fundo: #ffffff;
+  --fundo-2: #fff7fc;
+  --cartao: #ffffff;
+  --cartao-2: #fdf1f9;
+  --cartao-3: #f8e3f2;
+  --borda: #f2d3e9;
+  --borda-2: #e6b3d6;
+  --texto: #2b0a3d;
+  --texto-2: #6a1fd6;
+  --apagado: #7a4f8f;
+  --acento: #e6007e;
+  --acento-forte: #ff2d95;
+  --acento-texto: #d1006f;
+  --sobre-acento: #ffffff;
+  --acento-suave: #ffe0f0;
+  --alerta: #d7263d;
+  --alerta-fundo: #fdecee;
+  --alerta-texto: #a3172b;
+  --alerta-borda: #f5c2c9;
+  color-scheme: light;
 }
-[data-tema='vice'] body { background: linear-gradient(180deg, #12061f 0%, #1a0930 55%, #2b0d33 100%) fixed; }
-[data-tema='vice'] .cabecalho h1 em { background: linear-gradient(90deg, #ff3ea5, #ff9f43); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-tema='vice'] .cabecalho h1 em { background: linear-gradient(90deg, #ff2d95, #8a2be2 55%, #ff7a00); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-tema='vice'] .kpi-valor { color: #8a2be2; }
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; min-height: 100%; }

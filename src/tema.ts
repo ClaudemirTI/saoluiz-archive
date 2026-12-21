@@ -7,7 +7,7 @@ export const TEMAS: { id: Tema; nome: string; descricao: string; cores: [string,
   { id: 'prata', nome: 'Prata e preto', descricao: 'Sóbrio, estilo plataforma de investimentos', cores: ['#000000', '#0e0e10', '#c7cbd1'] },
   { id: 'azul-dourado', nome: 'Azul e dourado', descricao: 'Azul-marinho com detalhes em ouro', cores: ['#06122b', '#0d1d40', '#d4af37'] },
   { id: 'executivo', nome: 'Executivo', descricao: 'Claro e elegante: marfim, marinho e bronze', cores: ['#f4f1ea', '#ffffff', '#1b2a4a'] },
-  { id: 'vice', nome: 'Vice', descricao: 'Noite de Miami: roxo, rosa neon e pôr do sol', cores: ['#12061f', '#1f0d36', '#ff3ea5'] },
+  { id: 'vice', nome: 'Vice', descricao: 'Fundo branco com letras e gráficos em neon rosa e roxo', cores: ['#ffffff', '#fdf1f9', '#e6007e'] },
 ]
 
 const CHAVE = 'saoluiz-archive:tema'
