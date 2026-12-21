@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
+import { rotuloProduto } from './EstoqueProdutos'
 
 // Reserva mobilizada: equipamento de reserva enviado para cobrir outro, ligado a um chamado
 interface Res {
@@ -129,8 +130,8 @@ export function EstoqueTIResumo() {
   const [baixos, setBaixos] = useState<string[]>([])
   useEffect(() => {
     supabase.from('ti_equipamentos').select('tipo, situacao').in('situacao', ['reserva', 'mobilizado', 'manutencao']).then(({ data }) => setR((data as { tipo: string; situacao: string }[]) ?? []))
-    supabase.from('ti_produtos').select('nome, quantidade, estoque_minimo').eq('ativo', true).gt('estoque_minimo', 0).then(({ data }) =>
-      setBaixos(((data as { nome: string; quantidade: number; estoque_minimo: number }[]) ?? []).filter((p) => Number(p.quantidade) <= Number(p.estoque_minimo)).map((p) => p.nome)))
+    supabase.from('ti_produtos').select('nome, marca, modelo, quantidade, estoque_minimo').eq('ativo', true).gt('estoque_minimo', 0).then(({ data }) =>
+      setBaixos(((data as { nome: string; marca: string | null; modelo: string | null; quantidade: number; estoque_minimo: number }[]) ?? []).filter((p) => Number(p.quantidade) <= Number(p.estoque_minimo)).map(rotuloProduto)))
   }, [])
   const res = r.filter((x) => x.situacao === 'reserva')
   const porTipo = Object.entries(res.reduce<Record<string, number>>((a, x) => { a[x.tipo] = (a[x.tipo] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1])

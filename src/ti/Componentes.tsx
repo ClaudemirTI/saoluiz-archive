@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
+import { rotuloProduto } from './EstoqueProdutos'
 
 // O que tem dentro do equipamento (memória, SSD, processador…) e troca de peças
 export interface Peca {
@@ -209,7 +210,7 @@ function FormPeca({ fechar, salvar, tipoInicial, comQtd = true, produtos, atual 
         <div className="campo"><label htmlFor="pc-prod">Peça nova vem do Estoque TI? (dá baixa de 1)</label>
           <select id="pc-prod" value={f.produto} onChange={(e) => { const p = produtos.find((x) => String(x.id) === e.target.value); setF({ ...f, produto: e.target.value, marca: p?.marca ?? f.marca, modelo: p?.modelo ?? f.modelo, descricao: p && !p.marca && !p.modelo ? p.nome : f.descricao }) }}>
             <option value="">Não, peça de fora do estoque</option>
-            {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} (tem {Number(p.quantidade).toLocaleString('pt-BR')})</option>)}
+            {produtos.map((p) => <option key={p.id} value={p.id}>{rotuloProduto(p)} (tem {Number(p.quantidade).toLocaleString('pt-BR')})</option>)}
           </select></div>
       )}
       <div className="form-linha">

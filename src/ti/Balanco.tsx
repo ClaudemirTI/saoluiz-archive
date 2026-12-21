@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { brl } from '../hort/comum'
-import type { ProdutoTI } from './EstoqueProdutos'
+import { MarcaModelo, type ProdutoTI } from './EstoqueProdutos'
 
 // Balanço (inventário) do Estoque TI: conta → confere as diferenças → confirma (vira ajuste no estoque)
 const num = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
@@ -61,7 +61,7 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
                   {titulo && <strong style={{ marginTop: 6 }}>📂 {titulo}</strong>}
                   <div className="linha-tom" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <span style={{ flex: '1 1 160px' }}>
-                      <strong>{p.nome}</strong><br />
+                      <strong>{p.nome}</strong> <MarcaModelo p={p} /><br />
                       <span className="kpi-nota">{nomeClasse(p.subgrupo_id) ?? ''}{verSistema ? `${nomeClasse(p.subgrupo_id) ? ' · ' : ''}sistema: ${num(p.quantidade)} ${p.unidade}` : ''}</span>
                     </span>
                     <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -92,7 +92,7 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
               {divergentes.map((l) => (
                 <li key={l.p.id} className={`linha-tom ${l.dif < 0 ? 'tom-recusa' : 'tom-espera'}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span><strong>{l.p.nome}</strong><br /><span className="kpi-nota">sistema {num(l.p.quantidade)} → contado {num(l.c)} {l.p.unidade}</span></span>
+                  <span><strong>{l.p.nome}</strong> <MarcaModelo p={l.p} /><br /><span className="kpi-nota">sistema {num(l.p.quantidade)} → contado {num(l.c)} {l.p.unidade}</span></span>
                   <strong style={{ fontSize: 18 }}>{l.dif > 0 ? '+' : ''}{num(l.dif)} {l.p.unidade}</strong>
                 </li>
               ))}

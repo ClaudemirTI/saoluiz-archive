@@ -8,6 +8,14 @@ import { Balanco, HistoricoBalancos } from './Balanco'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
 export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
+
+// Marca e modelo em destaque em toda tela que mostra produto (sem eles, aviso para completar o cadastro)
+export const textoMarcaModelo = (p: { marca?: string | null; modelo?: string | null }) => [p.marca?.trim(), p.modelo?.trim()].filter(Boolean).join(' · ')
+export const rotuloProduto = (p: { nome: string; marca?: string | null; modelo?: string | null }) => { const m = textoMarcaModelo(p); return m ? `${p.nome} — ${m}` : p.nome }
+export function MarcaModelo({ p }: { p: { marca?: string | null; modelo?: string | null } }) {
+  const t = textoMarcaModelo(p)
+  return t ? <span className="selo-modelo" title="Marca · modelo">{t}</span> : <span className="selo-modelo sem" title="Complete a marca e o modelo em Editar">⚠️ sem marca/modelo</span>
+}
 interface Mov { id: number; produto_id: number; tipo: string; quantidade: number; valor_unit: number | null; nota: string | null; fornecedor: string | null; chamado_id: number | null; observacao: string | null; lancado_em: string }
 
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -107,7 +115,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
 
       {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
       {modo !== 'balanco' && (<>
-      {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map((p) => p.nome).join(', ')}</div>}
+      {abaixo.length > 0 && <div className="aviso aviso-erro">⚠️ {abaixo.length} produto(s) no mínimo ou abaixo: {abaixo.map(rotuloProduto).join(', ')}</div>}
       <div className="campo" style={{ maxWidth: 420 }}><label htmlFor="pt-busca">Buscar produto</label>
         <div style={{ display: 'flex', gap: 6 }}>
           <input id="pt-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: toner, mouse ou código de barras" style={{ flex: 1, minWidth: 0 }} />
@@ -138,7 +146,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   {p.foto_path && urls[p.foto_path] ? <button type="button" onClick={() => setGrande(urls[p.foto_path!])} style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><img src={urls[p.foto_path]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, display: 'block' }} /></button> : <span style={{ fontSize: 30 }} aria-hidden="true">🧰</span>}
-                  <span><strong>{p.nome}</strong><br /><span className="kpi-nota">{[p.marca, p.modelo].filter(Boolean).join(' ')}{p.marca || p.modelo ? ' · ' : ''}{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
+                  <span><strong>{p.nome}</strong> <MarcaModelo p={p} /><br /><span className="kpi-nota">{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
                 <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -246,7 +254,7 @@ function Movimento({ p, fechar, feito }: { p: ProdutoTI; fechar: () => void; fei
   }
   return (
     <form className="cartao form" onSubmit={salvar} noValidate>
-      <h3>{p.nome} · tem {qtd(p.quantidade, p.unidade)}</h3>
+      <h3>{p.nome} <MarcaModelo p={p} /> · tem {qtd(p.quantidade, p.unidade)}</h3>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {([['entrada', '+ Entrada'], ['saida', '− Saída'], ['ajuste', '± Ajuste (contagem)']] as const).map(([k, v]) => <button key={k} type="button" className={`nivel-btn${tipo === k ? ' ativo' : ''}`} onClick={() => setTipo(k)}>{v}</button>)}
       </div>
@@ -340,7 +348,7 @@ function XmlProdutos({ produtos, fechar, feito }: { produtos: ProdutoTI[]; fecha
                   <div className="campo"><label htmlFor={`xpp-${i}`}>Produto do estoque</label>
                     <select id={`xpp-${i}`} value={l.produto} onChange={(e) => muda(i, { produto: e.target.value })}>
                       <option value="novo">+ Criar produto novo com este nome</option>
-                      {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                      {produtos.map((p) => <option key={p.id} value={p.id}>{rotuloProduto(p)}</option>)}
                     </select></div>
                   <div className="campo curto"><label htmlFor={`xpq-${i}`}>Quantidade</label><input id={`xpq-${i}`} inputMode="decimal" value={String(l.quantidade).replace('.', ',')} onChange={(e) => muda(i, { quantidade: Number(e.target.value.replace(',', '.')) || 0 })} /></div>
                   <div className="campo curto"><label>Valor un.</label><input value={brl(l.valorUnit)} disabled /></div>
@@ -363,14 +371,14 @@ function XmlProdutos({ produtos, fechar, feito }: { produtos: ProdutoTI[]; fecha
 // No chamado: produtos usados (baixa no estoque)
 export function ProdutosNoChamado({ chamado, filial, equipe, encerrado }: { chamado: number; filial: number | null; equipe: boolean; encerrado: boolean }) {
   const { simulando } = useAuth()
-  const [usados, setUsados] = useState<(Mov & { ti_produtos: { nome: string; unidade: string } | null })[]>([])
+  const [usados, setUsados] = useState<(Mov & { ti_produtos: { nome: string; unidade: string; marca: string | null; modelo: string | null } | null })[]>([])
   const [produtos, setProdutos] = useState<ProdutoTI[]>([])
   const [abrir, setAbrir] = useState(false)
   const [p, setP] = useState('')
   const [q, setQ] = useState('1')
   const [erro, setErro] = useState('')
   async function carregar() {
-    const { data } = await supabase.from('ti_produto_movs').select('*, ti_produtos(nome, unidade)').eq('chamado_id', chamado).order('lancado_em')
+    const { data } = await supabase.from('ti_produto_movs').select('*, ti_produtos(nome, unidade, marca, modelo)').eq('chamado_id', chamado).order('lancado_em')
     setUsados((data as typeof usados) ?? [])
   }
   useEffect(() => { carregar() }, [chamado])
@@ -386,11 +394,11 @@ export function ProdutosNoChamado({ chamado, filial, equipe, encerrado }: { cham
   if (!usados.length && (!equipe || encerrado)) return null
   return (
     <div style={{ display: 'grid', gap: 6 }}>
-      {usados.length > 0 && <span className="kpi-nota">🧰 Produtos usados: {usados.map((m) => `${qtd(m.quantidade, m.ti_produtos?.unidade ?? '')} ${m.ti_produtos?.nome ?? ''}`).join(' · ')}</span>}
+      {usados.length > 0 && <span className="kpi-nota">🧰 Produtos usados: {usados.map((m, i) => <span key={m.id}>{i > 0 ? ' · ' : ''}{qtd(m.quantidade, m.ti_produtos?.unidade ?? '')} {m.ti_produtos?.nome ?? ''} {m.ti_produtos && <MarcaModelo p={m.ti_produtos} />}</span>)}</span>}
       {equipe && !encerrado && (abrir ? (
         <div className="form-linha" style={{ alignItems: 'flex-end' }}>
           <div className="campo" style={{ flex: 1, minWidth: 200 }}><label htmlFor={`up-${chamado}`}>Produto do Estoque TI</label>
-            <select id={`up-${chamado}`} value={p} onChange={(e) => setP(e.target.value)}><option value="">{produtos.length ? 'Escolha…' : 'Nenhum produto com saldo'}</option>{produtos.map((x) => <option key={x.id} value={x.id}>{x.nome} (tem {qtd(x.quantidade, x.unidade)})</option>)}</select></div>
+            <select id={`up-${chamado}`} value={p} onChange={(e) => setP(e.target.value)}><option value="">{produtos.length ? 'Escolha…' : 'Nenhum produto com saldo'}</option>{produtos.map((x) => <option key={x.id} value={x.id}>{rotuloProduto(x)} (tem {qtd(x.quantidade, x.unidade)})</option>)}</select></div>
           <div className="campo curto"><label htmlFor={`uq-${chamado}`}>Qtd.</label><input id={`uq-${chamado}`} inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <button type="button" className="botao" onClick={usar}>Dar baixa</button>
           <button type="button" className="botao-sec" onClick={() => setAbrir(false)}>Cancelar</button>
