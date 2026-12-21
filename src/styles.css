@@ -666,14 +666,16 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .compras-topo div { display: grid; }
 .compras-topo strong { font-size: 15pt; color: #1a1a1a; }
 .compras-topo span { font-size: 8.5pt; color: #555; }
-.compras-tabela { width: 100%; border-collapse: collapse; }
-.compras-tabela th { background: #1a1a1a; color: #fff; font-size: 8pt; text-transform: uppercase; letter-spacing: .03em; text-align: left; padding: 1.6mm 2mm; }
-.compras-tabela td { border-bottom: .3mm solid #e3e0da; padding: 1.8mm 2mm; vertical-align: top; color: #1a1a1a; }
+.compras-tabela { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; }
+.compras-tabela th { background: #1a1a1a; color: #fff; font-size: 7pt; text-transform: uppercase; letter-spacing: .02em; text-align: left; padding: 1.6mm 1.2mm; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.compras-tabela td { border-bottom: .3mm solid #e3e0da; padding: 1.6mm 1.2mm; vertical-align: top; color: #1a1a1a; overflow-wrap: anywhere; }
 .compras-tabela tr:nth-child(even) td { background: #faf8f4; }
 .compras-tabela small { color: #666; font-size: 7.5pt; }
-.compras-tabela .n { text-align: right; white-space: nowrap; }
-.compras-tabela .mono { font-family: Consolas, monospace; white-space: nowrap; }
+.compras-tabela .n { text-align: right; }
+.compras-tabela .caixa { text-align: center; }
+.compras-tabela .mono { font-family: Consolas, monospace; font-size: 8pt; word-break: break-all; }
 .compras-tabela .caixa span { display: inline-block; width: 4mm; height: 4mm; border: .4mm solid #1a1a1a; border-radius: .6mm; }
+.compras-tabela tfoot .n { white-space: nowrap; overflow-wrap: normal; }
 .compras-tabela tfoot td { border-top: .6mm solid #1a1a1a; border-bottom: 0; font-size: 10pt; padding-top: 2.5mm; }
 .compras-nota { font-size: 8pt; color: #666; margin: 3mm 0 0; }
 @media print {

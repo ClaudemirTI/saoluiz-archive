@@ -46,8 +46,12 @@ export function BotaoListaCompras({ produtos, nomeClasse }: { produtos: ProdutoT
               <div><strong>Lista de compras · Estoque TI</strong><span>Produtos no estoque mínimo ou abaixo · emitida em {hoje}</span></div>
             </header>
             <table className="compras-tabela">
+              <colgroup>
+                <col style={{ width: '25%' }} /><col style={{ width: '17%' }} /><col style={{ width: '13%' }} /><col style={{ width: '7%' }} /><col style={{ width: '6%' }} />
+                <col style={{ width: '9%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '3%' }} />
+              </colgroup>
               <thead>
-                <tr><th>Produto</th><th>Marca · modelo</th><th>Código de barras</th><th className="n">Tem</th><th className="n">Mínimo</th><th className="n">Comprar</th><th className="n">Valor un.</th><th className="n">Total</th><th>✔</th></tr>
+                <tr><th>Produto</th><th>Marca · modelo</th><th>Código de barras</th><th className="n">Tem</th><th className="n">Mín.</th><th className="n">Comprar</th><th className="n">Valor un.</th><th className="n">Total</th><th>✔</th></tr>
               </thead>
               <tbody>
                 {itens.map(({ p, comprar, total: t, grupo }) => (
