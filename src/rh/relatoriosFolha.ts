@@ -2,7 +2,7 @@
 // Todos trazem a matrícula (7 dígitos) e o nome; o cabeçalho traz a empresa (código, razão social) e o CNPJ.
 export type TipoRelatorio = 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'relacao'
 export interface EmpresaLida { codigo: string | null; razao_social: string | null; cnpj: string | null }
-export interface ItemLido { matricula: string; nome: string; cargo?: string; salario?: number; cpf?: string; ctps?: string; admissao?: string; erro?: string }
+export interface ItemLido { matricula: string; nome: string; cargo?: string; salario?: number; cpf?: string; pis?: string; ctps?: string; admissao?: string; erro?: string }
 
 // junta os pedaços de texto do PDF em linhas (mesma altura na página)
 export async function linhasDoPdf(dados: ArrayBuffer): Promise<string[]> {
@@ -38,6 +38,7 @@ export async function linhasDoPdf(dados: ArrayBuffer): Promise<string[]> {
 const RE_CNPJ = /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/
 const RE_MATRIC = /^(\d{7})\s+([A-ZÀ-Ý][A-ZÀ-Ý' .-]+?)(?:\s+(.*))?$/
 const RE_CPF = /\b(\d{3}\.\d{3}\.\d{3}-\d{2})\b/
+const RE_PIS = /\b(\d{3}\.\d{5}\.\d{2}\.\d)\b/ // PIS/NIS no relatório de documentação: 269.19471.94.7
 
 export function empresaDoRelatorio(linhas: string[]): EmpresaLida {
   const cnpj = linhas.join(' ').match(RE_CNPJ)?.[0] ?? null
@@ -88,7 +89,8 @@ export function lerRelatorio(tipo: TipoRelatorio, linhas: string[]): ItemLido[] 
       else { const [, nome, num, serie, , uf] = c; out.push(num ? { matricula, nome: nome.trim(), ctps: `${num} / série ${serie}${uf ? `-${uf}` : ''}` } : { matricula, nome: nome.trim(), erro: 'sem CTPS no relatório' }) }
     } else if (tipo === 'cpf') {
       const c = linha.match(RE_CPF) ?? achar(k, RE_CPF)
-      out.push(c ? { matricula, nome: soNome(linha), cpf: c[1].replace(/\D/g, '') } : { matricula, nome: soNome(linha), erro: 'CPF não encontrado' })
+      const p = linha.match(RE_PIS) ?? achar(k, RE_PIS)
+      out.push(c ? { matricula, nome: soNome(linha), cpf: c[1].replace(/\D/g, ''), pis: p ? p[1].replace(/\D/g, '') : undefined } : { matricula, nome: soNome(linha), erro: 'CPF não encontrado' })
     } else {
       const v = achar(k, /^(.*?[A-Za-zÀ-ÿ)].*?)\s*(\d{1,3}(?:\.\d{3})*,\d{2})$/)
       out.push(v ? { matricula, nome: soNome(linha), cargo: v[1].trim(), salario: Number(v[2].replace(/\./g, '').replace(',', '.')) } : { matricula, nome: soNome(linha), erro: 'cargo/salário não encontrado' })
