@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { brl } from '../hort/comum'
@@ -20,6 +20,18 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
   const [obs, setObs] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [bipe, setBipe] = useState('')
+  const [bipeMsg, setBipeMsg] = useState('')
+  // leitor de código de barras (ou digitado): vai direto para o campo do produto
+  function acharPorCodigo(e: FormEvent) {
+    e.preventDefault()
+    const cod = bipe.replace(/\D/g, '')
+    const p = cod ? ativos.find((x) => (x.ean ?? '').replace(/\D/g, '') === cod) : undefined
+    if (!p) { setBipeMsg(cod ? `Nenhum produto com o código ${cod}.` : ''); return }
+    setBipeMsg(`✔ ${p.nome}`); setBipe('')
+    const campo = document.getElementById(`bal-${p.id}`) as HTMLInputElement | null
+    campo?.scrollIntoView({ block: 'center', behavior: 'smooth' }); campo?.focus(); campo?.select()
+  }
 
   const contados = ativos.filter((p) => lerNum(contado[p.id] ?? '') != null)
   const linhas = contados.map((p) => { const c = lerNum(contado[p.id])!; return { p, c, dif: c - Number(p.quantidade) } })
@@ -51,6 +63,11 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
             <input type="checkbox" checked={verSistema} onChange={(e) => setVerSistema(e.target.checked)} /> Mostrar quantidade do sistema (desligado = contagem às cegas, mais confiável)
           </label>
+          <form onSubmit={acharPorCodigo} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label htmlFor="bal-bipe" style={{ fontSize: 14, fontWeight: 700 }}>▮▯▮ Código de barras</label>
+            <input id="bal-bipe" value={bipe} onChange={(e) => setBipe(e.target.value)} inputMode="numeric" placeholder="Bipe ou digite e Enter" style={{ width: 220, fontFamily: 'ui-monospace, monospace' }} />
+            {bipeMsg && <span className="kpi-nota" style={{ color: bipeMsg.startsWith('✔') ? undefined : 'var(--alerta)' }}>{bipeMsg}</span>}
+          </form>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
             {ativos.map((p) => {
               const g = nomeClasse(p.grupo_id) ?? 'Sem grupo'
@@ -62,10 +79,10 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
                   <div className="linha-tom" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <span style={{ flex: '1 1 160px' }}>
                       <strong>{p.nome}</strong> <MarcaModelo p={p} /><br />
-                      <span className="kpi-nota">{nomeClasse(p.subgrupo_id) ?? ''}{verSistema ? `${nomeClasse(p.subgrupo_id) ? ' · ' : ''}sistema: ${num(p.quantidade)} ${p.unidade}` : ''}</span>
+                      <span className="kpi-nota">{nomeClasse(p.subgrupo_id) ?? ''}{p.ean ? <>{nomeClasse(p.subgrupo_id) ? ' · ' : ''}<span className="cod-barras">▮▯▮ {p.ean}</span></> : ''}{verSistema ? `${nomeClasse(p.subgrupo_id) || p.ean ? ' · ' : ''}sistema: ${num(p.quantidade)} ${p.unidade}` : ''}</span>
                     </span>
                     <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <input aria-label={`Contado de ${p.nome}`} inputMode="decimal" value={contado[p.id] ?? ''} onChange={(e) => setContado({ ...contado, [p.id]: e.target.value })}
+                      <input id={`bal-${p.id}`} aria-label={`Contado de ${p.nome}`} inputMode="decimal" value={contado[p.id] ?? ''} onChange={(e) => setContado({ ...contado, [p.id]: e.target.value })}
                         placeholder="—" style={{ width: 90, textAlign: 'center', fontSize: 18 }} />
                       <span className="kpi-nota">{p.unidade}</span>
                       {verSistema && c != null && c !== Number(p.quantidade) && <span style={{ color: 'var(--alerta)', fontWeight: 700 }}>{c > Number(p.quantidade) ? '+' : ''}{num(c - Number(p.quantidade))}</span>}
@@ -92,7 +109,7 @@ export function Balanco({ produtos, nomeClasse, fechar, feito }: {
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
               {divergentes.map((l) => (
                 <li key={l.p.id} className={`linha-tom ${l.dif < 0 ? 'tom-recusa' : 'tom-espera'}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span><strong>{l.p.nome}</strong> <MarcaModelo p={l.p} /><br /><span className="kpi-nota">sistema {num(l.p.quantidade)} → contado {num(l.c)} {l.p.unidade}</span></span>
+                  <span><strong>{l.p.nome}</strong> <MarcaModelo p={l.p} /><br /><span className="kpi-nota">{l.p.ean ? <><span className="cod-barras">▮▯▮ {l.p.ean}</span> · </> : ''}sistema {num(l.p.quantidade)} → contado {num(l.c)} {l.p.unidade}</span></span>
                   <strong style={{ fontSize: 18 }}>{l.dif > 0 ? '+' : ''}{num(l.dif)} {l.p.unidade}</strong>
                 </li>
               ))}

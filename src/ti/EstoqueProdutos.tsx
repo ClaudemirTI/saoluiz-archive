@@ -146,7 +146,7 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   {p.foto_path && urls[p.foto_path] ? <button type="button" onClick={() => setGrande(urls[p.foto_path!])} style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><img src={urls[p.foto_path]} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, display: 'block' }} /></button> : <span style={{ fontSize: 30 }} aria-hidden="true">🧰</span>}
-                  <span><strong>{p.nome}</strong> <MarcaModelo p={p} /><br /><span className="kpi-nota">{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
+                  <span><strong>{p.nome}</strong> <MarcaModelo p={p} /><br /><span className="kpi-nota">{p.ean ? <><span className="cod-barras">▮▯▮ {p.ean}</span> · </> : ''}{[nomeClasse(p.grupo_id), nomeClasse(p.subgrupo_id)].filter(Boolean).join(' › ') || p.categoria || 'sem grupo'} · mínimo {qtd(p.estoque_minimo, p.unidade)} · custo médio {brl(p.custo_medio)}{p.ativo ? '' : ' · inativo'}</span></span></span>
                 <span style={{ fontSize: 22, fontWeight: 800 }}>{qtd(p.quantidade, p.unidade)}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
