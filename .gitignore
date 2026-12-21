@@ -4,3 +4,7 @@ dist
 .env.local
 .DS_Store
 *.tsbuildinfo
+
+# coleta do ponto: chave e log ficam só no PC
+ferramentas/coleta-ponto/chave.txt
+ferramentas/coleta-ponto/*.log

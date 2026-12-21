@@ -14,6 +14,7 @@ import TI from './TI'
 import Correspondencia from './Correspondencia'
 import RH from './RH'
 import Email from './Email'
+import Ponto from './Ponto'
 
 export default function Area() {
   const { id } = useParams()
@@ -25,6 +26,7 @@ export default function Area() {
   if (area.id === 'correspondencia') return <Correspondencia />
   if (area.id === 'rh') return <RH />
   if (area.id === 'email') return <Email />
+  if (area.id === 'ponto') return <Ponto />
   if (area.id === 'escalas') return <Escalas />
   if (area.id === 'chamados') return <Chamados />
   if (area.id === 'ti') {

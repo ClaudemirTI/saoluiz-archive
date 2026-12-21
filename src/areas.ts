@@ -106,6 +106,15 @@ export const AREAS: Area[] = [
     pronta: true,
   },
   {
+    id: 'ponto',
+    nome: 'Relógio de Ponto',
+    grupo: 'Administrativo',
+    resumo: 'Batidas dos relógios de todas as lojas, espelho do mês e alertas de atraso, intervalo e interjornada',
+    previsto: ['Ponto do dia por loja', 'Espelho do mês por colaborador', 'Alertas da escala (CLT)'],
+    icone: 'M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5l3 2M9 2h6',
+    pronta: true,
+  },
+  {
     id: 'email',
     nome: 'São Luiz Email',
     grupo: 'Administrativo',

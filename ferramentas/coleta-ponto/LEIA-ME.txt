@@ -1,0 +1,16 @@
+﻿COLETA AUTOMÁTICA DO RELÓGIO DE PONTO (São Luiz Archive)
+
+O que faz: a cada 10 minutos lê os arquivos AFD/AUX da pasta \\192.168.1.149\batidas ponto
+e manda ao Archive só as batidas novas. Precisa de um PC ligado que enxergue essa pasta.
+
+Instalar (uma vez):
+1. No Supabase (projeto do Archive) > Edge Functions > Secrets: crie o segredo PONTO_CHAVE
+   com uma senha longa inventada por você (pelo menos 16 caracteres, só letras e números).
+2. Nesta pasta, crie o arquivo chave.txt com exatamente a mesma senha (só ela, numa linha).
+   Esse arquivo NÃO vai para o GitHub.
+3. Abra o PowerShell nesta pasta e rode:
+      powershell -ExecutionPolicy Bypass -File .\instalar.ps1
+4. Em até 10 minutos confira o arquivo coleta-ponto.log e a aba Relógios do Ponto no Archive.
+
+Testar na hora:  powershell -ExecutionPolicy Bypass -File .\coleta-ponto.ps1
+Parar:           Agendador de Tarefas > "Coleta Relogio de Ponto" > Desabilitar
