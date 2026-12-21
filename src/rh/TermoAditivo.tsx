@@ -2,6 +2,17 @@ import type { ReactNode } from 'react'
 import { reaisPorExtenso } from './extenso'
 
 // Termo Aditivo 5x2 (texto revisado enviado pelo RH em 17/12/2026). Campos vazios saem com linha para preencher à mão.
+
+/** Sem turno cadastrado (escala da versão antiga não tem turno): sai pela entrada —
+ *  antes das 10:00 = Manhã, das 10:00 em diante = Tarde. */
+function turnoDoTermo(c: { turno: string | null; entrada: string | null }): string | null {
+  const t = c.turno?.trim()
+  if (t) return t
+  const m = /^(\d{1,2}):(\d{2})/.exec(c.entrada?.trim() ?? '')
+  if (!m) return null
+  return Number(m[1]) * 60 + Number(m[2]) < 600 ? 'Manhã' : 'Tarde'
+}
+
 export interface Colaborador {
   id: number; nome: string; cpf: string | null; matricula?: string | null; empresa_id?: number | null; lotacao_empresa?: boolean; ctps: string | null; admissao: string | null; cargo: string | null; setor: string | null; salario: number | null
   filial_id: number | null; turno: string | null; dias_trabalho: string | null; dias_repouso: string | null; entrada: string | null
@@ -47,7 +58,7 @@ export function FolhaTermo({ c, filial, empresa, data }: { c: Colaborador; filia
       <p><B>Parágrafo Primeiro: </B>Horários, turnos e folgas constarão de escala mensal elaborada pela <B>EMPREGADORA</B> e divulgada com pelo menos 10 (dez) dias de antecedência do início do mês, podendo haver revezamento dentro do horário de funcionamento da loja. A mudança para trabalho noturno depende da concordância do(a) <B>EMPREGADO(A)</B>.</p>
       <p><B>Parágrafo Segundo: </B>Os 2 (dois) dias de repouso já estão pagos no salário mensal. Faltas injustificadas podem acarretar a perda da remuneração do repouso, na forma da lei.</p>
       <p><B>CLÁUSULA QUARTA – HORÁRIO INICIAL: </B>A partir de 16/12/2026, o horário inicial do(a) <B>EMPREGADO(A)</B> será o seguinte, podendo mudar conforme a escala mensal:</p>
-      <p className="termo-horario">Turno: <C v={c.turno} linha="______________________________" /></p>
+      <p className="termo-horario">Turno: <C v={turnoDoTermo(c)} linha="______________________________" /></p>
       <p className="termo-horario">Dias de trabalho: <C v={c.dias_trabalho} linha="____________________" /> | Dias de repouso: <C v={c.dias_repouso} linha="____________________" /></p>
       <p className="termo-horario">Entrada: <C v={c.entrada} linha="______" /> | Intervalo para refeição: das <C v={c.intervalo_inicio} linha="______" /> às <C v={c.intervalo_fim} linha="______" /> | Saída: <C v={c.saida} linha="______" /></p>
       <p className="termo-horario">Domingos (quando escalado): das <C v={c.domingo_inicio} linha="______" /> às <C v={c.domingo_fim} linha="______" /></p>
