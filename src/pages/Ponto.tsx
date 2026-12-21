@@ -308,34 +308,47 @@ function Pessoas({ filiais, relogios, pessoas, colabs, gerenciar, recarregar }: 
     setMsg(error ? { tipo: 'erro', texto: 'Não foi possível religar.' } : { tipo: 'ok', texto: `✔ ${data ?? 0} ligada(s) agora pelo CPF ou pelo nome igual ao do RH.` })
     if (!error) recarregar()
   }
-  // relatório de documentação da folha (matrícula, nome, PIS e CPF): liga o PIS pelo CPF do RH
+  // relatórios da folha que trazem o PIS:
+  //  • "Funcionários Documentação" (matrícula, nome, PIS e CPF) → liga pelo CPF do RH
+  //  • "Relação PIS geral" (PIS, nome, código, admissão, demissão; CNPJ da loja no cabeçalho) → liga pela matrícula na loja
   async function folha(arq: File) {
     setOcupado(true); setMsg(null)
     try {
       const ls = await linhasDoPdf(await arq.arrayBuffer())
-      const itens: { pis: string; cpf: string; nome: string }[] = []
-      ls.forEach((l, i) => {
-        const p = l.match(/\b(\d{3})\.(\d{5})\.(\d{2})\.(\d)\b/)
-        const m = l.match(/^\d{7}\s+(.+)$/)
-        if (!p || !m) return
-        const cpf = [l, ls[i + 1] ?? '', ls[i - 1] ?? ''].join(' ').match(/\b(\d{3})\.(\d{3})\.(\d{3})-(\d{2})\b/)
-        const nome: string[] = []
-        for (const w of m[1].split(' ')) { if (/\d/.test(w)) break; nome.push(w) }
-        if (cpf) itens.push({ pis: p.slice(1).join(''), cpf: cpf.slice(1).join(''), nome: nome.join(' ') })
-      })
-      if (!itens.length) { setMsg({ tipo: 'erro', texto: 'Não achei PIS e CPF neste PDF. Use o relatório “Funcionários Documentação” (o de CPF) da folha.' }); return }
-      const { data, error } = await supabase.rpc('ponto_vincular_folha', { p_itens: itens })
+      const itens: { pis: string; cpf?: string; matricula?: string; nome: string }[] = []
+      let filial: number | null = null
+      if (ls.slice(0, 12).some((l) => /RELA[CÇ][AÃ]O PIS/i.test(l))) {
+        const cnpj = ls.join(' ').match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/)?.[0]?.replace(/\D/g, '')
+        filial = filiais.find((f) => (f.cnpj ?? '').replace(/\D/g, '') === cnpj)?.id ?? null
+        for (const l of ls) {
+          const m = l.match(/^(\d{3})\.(\d{5})\.(\d{2})\.(\d)\s+(.+?)\s+(\d{7})\s+\d{2}\/\d{2}\/\d{4}/)
+          if (m) itens.push({ pis: m.slice(1, 5).join(''), matricula: m[6], nome: m[5] })
+        }
+      } else {
+        ls.forEach((l, i) => {
+          const p = l.match(/\b(\d{3})\.(\d{5})\.(\d{2})\.(\d)\b/)
+          const m = l.match(/^(\d{7})\s+(.+)$/)
+          if (!p || !m) return
+          const cpf = [l, ls[i + 1] ?? '', ls[i - 1] ?? ''].join(' ').match(/\b(\d{3})\.(\d{3})\.(\d{3})-(\d{2})\b/)
+          const nome: string[] = []
+          for (const w of m[2].split(' ')) { if (/\d/.test(w)) break; nome.push(w) }
+          itens.push({ pis: p.slice(1).join(''), cpf: cpf ? cpf.slice(1).join('') : undefined, matricula: m[1], nome: nome.join(' ') })
+        })
+      }
+      if (!itens.length) { setMsg({ tipo: 'erro', texto: 'Não achei PIS neste PDF. Use a “Relação PIS geral” ou o “Funcionários Documentação” (CPF) da folha.' }); return }
+      const { data, error } = await supabase.rpc('ponto_vincular_folha', { p_itens: itens, p_filial: filial })
       if (error) throw error
-      setMsg({ tipo: 'ok', texto: `✔ Relatório lido: ${itens.length} pessoas com PIS e CPF; ${data ?? 0} ligada(s) ao RH. Quem não ligou ainda não está no cadastro do RH com esse CPF.` })
+      const r = data as { lidos: number; ligados: number }
+      setMsg({ tipo: 'ok', texto: `✔ Relatório lido: ${r.lidos} PIS${filial ? ` (${filiais.find((f) => f.id === filial)?.nome})` : ''}; ${r.ligados} ligado(s) ao RH pela ${filial ? 'matrícula' : 'CPF'} ou pelo nome. Quem não ligou ainda não está no cadastro do RH.` })
       recarregar()
     } catch { setMsg({ tipo: 'erro', texto: 'Não foi possível ler o PDF.' }) } finally { setOcupado(false) }
   }
   return (
     <>
-      <p className="kpi-nota">Os relógios novos (Portaria 671) mandam o <strong>CPF</strong> e ligam sozinhos ao RH. Os antigos (1510) mandam só o <strong>PIS</strong>: ligam pelo nome gravado no relógio, pelo relatório de CPF/PIS da folha ou aqui, escolhendo a pessoa. Isso fica só no ponto; o cadastro do RH não muda.</p>
+      <p className="kpi-nota">Os relógios novos (Portaria 671) mandam o <strong>CPF</strong> e ligam sozinhos ao RH. Os antigos (1510) mandam só o <strong>PIS</strong>: ligam pelo nome gravado no relógio, pelo relatório de PIS da folha (Relação PIS geral ou Funcionários Documentação) ou aqui, escolhendo a pessoa. Isso fica só no ponto; o cadastro do RH não muda.</p>
       {gerenciar && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <label className="botao" style={{ cursor: ocupado ? 'wait' : 'pointer' }}>📄 Ligar pelo relatório da folha (CPF e PIS)<input type="file" accept=".pdf" hidden disabled={ocupado} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) folha(f) }} /></label>
+          <label className="botao" style={{ cursor: ocupado ? 'wait' : 'pointer' }}>📄 Ligar pelo relatório de PIS da folha<input type="file" accept=".pdf" hidden disabled={ocupado} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) folha(f) }} /></label>
           <button type="button" className="botao-sec" disabled={ocupado} onClick={religar}>🔄 Religar automático</button>
         </div>
       )}
