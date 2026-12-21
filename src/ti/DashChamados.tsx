@@ -97,6 +97,7 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const curto = (v: number) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(v)}`)
 interface Gasto { filial_id: number | null; mes: number; servicos: number; produtos: number }
+interface ItemGasto { filial_id: number | null; data: string; tipo: 'servico' | 'produto'; descricao: string; chamado_id: number | null; valor: number }
 
 function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nome: string }[] }) {
   const hoje = new Date()
@@ -105,6 +106,15 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
   const [mes, setMes] = useState(hoje.getMonth() + 1)
   const [dados, setDados] = useState<Record<number, Gasto[]>>({})
   const [erro, setErro] = useState(false)
+  const [aberta, setAberta] = useState<string | null>(null)
+  const [itens, setItens] = useState<Record<string, ItemGasto[] | 'erro'>>({})
+  const chavePeriodo = modo === 'mes' ? `${ano}-${mes}` : String(ano)
+  useEffect(() => { setAberta(null) }, [chavePeriodo])
+  useEffect(() => {
+    if (!aberta || itens[chavePeriodo]) return
+    supabase.rpc('ti_gastos_detalhe', { p_ano: ano, p_mes: modo === 'mes' ? mes : null }).then(({ data, error }) =>
+      setItens((d) => ({ ...d, [chavePeriodo]: error ? 'erro' : ((data as ItemGasto[]) ?? []).map((x) => ({ ...x, valor: Number(x.valor) })) })))
+  }, [aberta, chavePeriodo]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     for (const a of [ano, ano - 1]) {
       if (dados[a]) continue
@@ -122,8 +132,8 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
   const atual = modo === 'mes' ? filtro(doAno, mes) : doAno
   const anterior = modo === 'mes' ? (mes === 1 ? filtro(dados[ano - 1] ?? [], 12) : filtro(doAno, mes - 1)) : dados[ano - 1] ?? []
   const total = somar(atual), totalAnt = somar(anterior)
-  const porLoja = Object.values(atual.reduce<Record<string, { nome: string; s: number; p: number }>>((acc, g) => {
-    const k = String(g.filial_id ?? 'sem'); acc[k] = acc[k] ?? { nome: nomeF(g.filial_id), s: 0, p: 0 }; acc[k].s += g.servicos; acc[k].p += g.produtos; return acc
+  const porLoja = Object.values(atual.reduce<Record<string, { id: number | null; nome: string; s: number; p: number }>>((acc, g) => {
+    const k = String(g.filial_id ?? 'sem'); acc[k] = acc[k] ?? { id: g.filial_id, nome: nomeF(g.filial_id), s: 0, p: 0 }; acc[k].s += g.servicos; acc[k].p += g.produtos; return acc
   }, {})).sort((a, b) => b.s + b.p - (a.s + a.p))
   const maxLoja = Math.max(1, ...porLoja.map((l) => l.s + l.p))
   const porMes = Array.from({ length: 12 }, (_, i) => somar(filtro(doAno, i + 1)))
@@ -165,15 +175,40 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
             <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
               {porLoja.map((l) => {
                 const v = l.s + l.p
+                const chave = String(l.id ?? 'sem')
+                const lista = itens[chavePeriodo]
                 return (
                   <li key={l.nome} style={{ display: 'grid', gap: 4 }} title={`Serviços ${brl(l.s)} · Produtos ${brl(l.p)}`}>
-                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14 }}>
-                      <span>{l.nome}</span><span><strong>{brl(v)}</strong> <span className="kpi-nota">· {total ? Math.round((v / total) * 100) : 0}%</span></span>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, flexWrap: 'wrap' }}>
+                      <span>{l.nome}</span>
+                      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <span><strong>{brl(v)}</strong> <span className="kpi-nota">· {total ? Math.round((v / total) * 100) : 0}%</span></span>
+                        <button type="button" className="nivel-btn" style={{ padding: '2px 10px', fontSize: 12 }} aria-expanded={aberta === chave} onClick={() => setAberta(aberta === chave ? null : chave)}>{aberta === chave ? 'Fechar ▴' : 'Ver detalhes ▾'}</button>
+                      </span>
                     </span>
                     <div style={{ height: 16, borderRadius: 6, background: 'var(--cartao-3)', overflow: 'hidden', display: 'flex' }}>
                       <div style={{ width: `${(l.s / maxLoja) * 100}%`, background: COR_S }} />
                       <div style={{ width: `${(l.p / maxLoja) * 100}%`, background: COR_P }} />
                     </div>
+                    {aberta === chave && (
+                      !lista ? <span className="kpi-nota">Carregando…</span> : lista === 'erro' ? <span className="kpi-nota">Não foi possível carregar os detalhes.</span> : (
+                        <div className="tabela-box" style={{ marginTop: 4 }}>
+                          <table className="tabela-relatorio">
+                            <thead><tr><th>Data</th><th>O quê</th><th>Chamado</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
+                            <tbody>
+                              {lista.filter((x) => (x.filial_id ?? null) === (l.id ?? null)).map((x, i) => (
+                                <tr key={i}>
+                                  <td style={{ whiteSpace: 'nowrap' }}>{x.data.split('-').reverse().join('/')}</td>
+                                  <td><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: x.tipo === 'produto' ? COR_P : COR_S, marginRight: 6 }} aria-hidden="true" />{x.tipo === 'produto' ? 'Produto do estoque: ' : 'Serviço: '}{x.descricao}</td>
+                                  <td>{x.chamado_id ? `#${x.chamado_id}` : '—'}</td>
+                                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{brl(x.valor)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )
+                    )}
                   </li>
                 )
               })}
