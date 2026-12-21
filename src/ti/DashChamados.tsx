@@ -12,6 +12,7 @@ const fmtH = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h
 
 function Barras({ titulo, itens, cor = 'var(--acento)', vazio = 'Sem dados no período.' }: { titulo: string; itens: [string, number][]; cor?: string; vazio?: string }) {
   const max = Math.max(1, ...itens.map(([, n]) => n))
+  const total = itens.reduce((t, [, n]) => t + n, 0) || 1
   return (
     <div className="cartao" style={{ gap: 10 }}>
       <h3 style={{ margin: 0 }}>{titulo}</h3>
@@ -19,8 +20,8 @@ function Barras({ titulo, itens, cor = 'var(--acento)', vazio = 'Sem dados no pe
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
           {itens.map(([nome, n]) => (
             <li key={nome} style={{ display: 'grid', gap: 4 }}>
-              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14 }}><span>{nome}</span><strong>{n}</strong></span>
-              <div className="barra fina"><div style={{ width: `${(n / max) * 100}%`, background: cor }} /></div>
+              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14 }}><span>{nome}</span><span><strong>{n}</strong> <span className="kpi-nota">· {Math.round((n / total) * 100)}%</span></span></span>
+              <div className="barra"><div style={{ width: `${(n / max) * 100}%`, background: cor }} /></div>
             </li>
           ))}
         </ol>
@@ -48,12 +49,6 @@ export function DashChamados({ lista, filiais, categorias, prioridades }: {
     const em24 = tempos.length ? Math.round((tempos.filter((h) => h <= 24).length / tempos.length) * 100) : null
     const conta = (f: (c: Ch) => string) => Object.entries(doPeriodo.reduce<Record<string, number>>((a, c) => { const k = f(c); a[k] = (a[k] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1])
     const nomeF = (id: number | null) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : 'Sem loja' }
-    // abertos por dia (últimos 14 dias)
-    const porDia: [string, number][] = Array.from({ length: 14 }, (_, i) => {
-      const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i)
-      const fim = d.getTime() + 86400000
-      return [d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), lista.filter((c) => { const t = new Date(c.criado_em).getTime(); return t >= d.getTime() && t < fim }).length]
-    })
     const parados = lista.filter((c) => ABERTOS.includes(c.status) && horas(c.atualizado_em, new Date().toISOString()) > 48).length
     return {
       abertosAgora: lista.filter((c) => ABERTOS.includes(c.status)).length,
@@ -65,10 +60,8 @@ export function DashChamados({ lista, filiais, categorias, prioridades }: {
       porLoja: conta((c) => nomeF(c.filial_id)),
       porTecnico: conta((c) => (c.tecnico_id ? tecnicos[c.tecnico_id] ?? 'Técnico' : 'Sem técnico definido')),
       porPrioridade: conta((c) => prioridades[c.prioridade] ?? c.prioridade),
-      porDia,
     }
   }, [lista, dias, filiais, tecnicos, categorias, prioridades])
-  const maxDia = Math.max(1, ...m.porDia.map(([, n]) => n))
 
   return (
     <section style={{ display: 'grid', gap: 12 }} aria-label="Métricas dos chamados">
@@ -87,20 +80,7 @@ export function DashChamados({ lista, filiais, categorias, prioridades }: {
         <div className="cartao"><span className="kpi-rotulo">Aguardando aprovação</span><span className="kpi-valor">{m.aprovar}</span><span className="kpi-nota">{m.reprovados} reprovado(s) no período</span></div>
       </div>
 
-      <div className="cartao" style={{ gap: 10 }}>
-        <h3 style={{ margin: 0 }}>Chamados abertos por dia · últimos 14 dias</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: 4, alignItems: 'end', height: 120 }}>
-          {m.porDia.map(([d, n]) => (
-            <div key={d} title={`${d}: ${n}`} style={{ display: 'grid', alignItems: 'end', height: '100%', gap: 2, textAlign: 'center' }}>
-              <span className="kpi-nota" style={{ fontSize: 11 }}>{n || ''}</span>
-              <div style={{ height: `${(n / maxDia) * 85}%`, minHeight: n ? 4 : 1, background: n ? 'var(--acento)' : 'var(--borda)', borderRadius: 3 }} />
-            </div>
-          ))}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: 4 }}>
-          {m.porDia.map(([d], i) => <span key={d} className="kpi-nota" style={{ fontSize: 10, textAlign: 'center' }}>{i % 2 === 0 ? d : ''}</span>)}
-        </div>
-      </div>
+      <GastosPorLoja filiais={filiais} />
 
       <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
         <Barras titulo="Por categoria" itens={m.porCategoria} />
@@ -109,5 +89,115 @@ export function DashChamados({ lista, filiais, categorias, prioridades }: {
         <Barras titulo="Por prioridade" itens={m.porPrioridade} cor="var(--alerta)" />
       </div>
     </section>
+  )
+}
+
+// 💰 Gasto da TI por loja: mês a mês ou no ano (serviços/consertos + produtos do estoque usados nos chamados)
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const curto = (v: number) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(v)}`)
+interface Gasto { filial_id: number | null; mes: number; servicos: number; produtos: number }
+
+function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nome: string }[] }) {
+  const hoje = new Date()
+  const [modo, setModo] = useState<'mes' | 'ano'>('mes')
+  const [ano, setAno] = useState(hoje.getFullYear())
+  const [mes, setMes] = useState(hoje.getMonth() + 1)
+  const [dados, setDados] = useState<Record<number, Gasto[]>>({})
+  const [erro, setErro] = useState(false)
+  useEffect(() => {
+    for (const a of [ano, ano - 1]) {
+      if (dados[a]) continue
+      supabase.rpc('ti_gastos', { p_ano: a }).then(({ data, error }) => {
+        if (error) { setErro(true); return }
+        setDados((d) => ({ ...d, [a]: ((data as Gasto[]) ?? []).map((g) => ({ ...g, servicos: Number(g.servicos), produtos: Number(g.produtos) })) }))
+      })
+    }
+  }, [ano]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nomeF = (id: number | null) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : 'Sem loja' }
+  const doAno = dados[ano] ?? []
+  const filtro = (lista: Gasto[], m?: number) => lista.filter((g) => m == null || g.mes === m)
+  const somar = (lista: Gasto[]) => lista.reduce((t, g) => t + g.servicos + g.produtos, 0)
+  const atual = modo === 'mes' ? filtro(doAno, mes) : doAno
+  const anterior = modo === 'mes' ? (mes === 1 ? filtro(dados[ano - 1] ?? [], 12) : filtro(doAno, mes - 1)) : dados[ano - 1] ?? []
+  const total = somar(atual), totalAnt = somar(anterior)
+  const porLoja = Object.values(atual.reduce<Record<string, { nome: string; s: number; p: number }>>((acc, g) => {
+    const k = String(g.filial_id ?? 'sem'); acc[k] = acc[k] ?? { nome: nomeF(g.filial_id), s: 0, p: 0 }; acc[k].s += g.servicos; acc[k].p += g.produtos; return acc
+  }, {})).sort((a, b) => b.s + b.p - (a.s + a.p))
+  const maxLoja = Math.max(1, ...porLoja.map((l) => l.s + l.p))
+  const porMes = Array.from({ length: 12 }, (_, i) => somar(filtro(doAno, i + 1)))
+  const maxMes = Math.max(1, ...porMes)
+  const variacao = totalAnt > 0 ? Math.round(((total - totalAnt) / totalAnt) * 100) : null
+  const nomePeriodo = modo === 'mes' ? `${MESES[mes - 1]} de ${ano}` : String(ano)
+  const nomeAnt = modo === 'mes' ? MESES[(mes + 10) % 12] : String(ano - 1)
+  const voltar = () => { if (modo === 'ano') setAno(ano - 1); else if (mes === 1) { setMes(12); setAno(ano - 1) } else setMes(mes - 1) }
+  const avancar = () => { if (modo === 'ano') setAno(ano + 1); else if (mes === 12) { setMes(1); setAno(ano + 1) } else setMes(mes + 1) }
+  const noFim = modo === 'ano' ? ano >= hoje.getFullYear() : ano > hoje.getFullYear() || (ano === hoje.getFullYear() && mes >= hoje.getMonth() + 1)
+  const COR_S = 'var(--texto-2)', COR_P = 'var(--acento)'
+
+  return (
+    <div className="cartao" style={{ gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <h3 style={{ margin: 0 }}>💰 Gasto da TI por loja</h3>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6 }} role="group" aria-label="Mensal ou anual">
+            <button type="button" className={`nivel-btn${modo === 'mes' ? ' ativo' : ''}`} onClick={() => setModo('mes')}>Mensal</button>
+            <button type="button" className={`nivel-btn${modo === 'ano' ? ' ativo' : ''}`} onClick={() => setModo('ano')}>Anual</button>
+          </div>
+          <button type="button" className="nivel-btn" onClick={voltar} aria-label="Período anterior">‹</button>
+          <strong style={{ minWidth: 150, textAlign: 'center', textTransform: 'capitalize' }}>{nomePeriodo}</strong>
+          <button type="button" className="nivel-btn" onClick={avancar} disabled={noFim} aria-label="Próximo período">›</button>
+        </div>
+      </div>
+      {erro ? <span className="kpi-nota">Não foi possível carregar os gastos.</span> : !dados[ano] ? <span className="kpi-nota">Carregando…</span> : (
+        <>
+          <div style={{ display: 'flex', gap: 16, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <span className="kpi-valor">{brl(total)}</span>
+            {variacao != null && <span className="kpi-nota" style={{ color: variacao > 0 ? 'var(--alerta)' : '#2f9e5b', fontWeight: 700 }}>{variacao > 0 ? '▲' : variacao < 0 ? '▼' : '='} {Math.abs(variacao)}% em relação a {nomeAnt}</span>}
+            {variacao == null && totalAnt === 0 && total > 0 && <span className="kpi-nota">sem gasto em {nomeAnt}</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
+            <span><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: COR_S, verticalAlign: 'middle' }} /> Serviços e consertos</span>
+            <span><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: COR_P, verticalAlign: 'middle' }} /> Produtos do estoque usados</span>
+          </div>
+          {porLoja.length === 0 ? <span className="kpi-nota">Nenhum gasto em {nomePeriodo}.</span> : (
+            <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+              {porLoja.map((l) => {
+                const v = l.s + l.p
+                return (
+                  <li key={l.nome} style={{ display: 'grid', gap: 4 }} title={`Serviços ${brl(l.s)} · Produtos ${brl(l.p)}`}>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14 }}>
+                      <span>{l.nome}</span><span><strong>{brl(v)}</strong> <span className="kpi-nota">· {total ? Math.round((v / total) * 100) : 0}%</span></span>
+                    </span>
+                    <div style={{ height: 16, borderRadius: 6, background: 'var(--cartao-3)', overflow: 'hidden', display: 'flex' }}>
+                      <div style={{ width: `${(l.s / maxLoja) * 100}%`, background: COR_S }} />
+                      <div style={{ width: `${(l.p / maxLoja) * 100}%`, background: COR_P }} />
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+          {modo === 'ano' && (
+            <div style={{ display: 'grid', gap: 4 }}>
+              <span className="kpi-nota">Mês a mês em {ano} (toque num mês para ver por loja)</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 6, alignItems: 'end', height: 130 }}>
+                {porMes.map((v, i) => (
+                  <button key={i} type="button" onClick={() => { setMes(i + 1); setModo('mes') }} title={`${MESES[i]}: ${brl(v)}`}
+                    style={{ display: 'grid', alignItems: 'end', height: '100%', gap: 2, background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'center' }}>
+                    <span className="kpi-nota" style={{ fontSize: 10 }}>{v ? curto(v) : ''}</span>
+                    <div style={{ height: `${(v / maxMes) * 80}%`, minHeight: v ? 4 : 2, background: v ? COR_P : 'var(--borda)', borderRadius: 4 }} />
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 6 }}>
+                {MESES.map((m) => <span key={m} className="kpi-nota" style={{ fontSize: 11, textAlign: 'center', textTransform: 'capitalize' }}>{m.slice(0, 3)}</span>)}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }
