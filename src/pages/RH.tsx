@@ -19,14 +19,6 @@ function cpfValido(c: string) {
   const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r }
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10])
 }
-// PIS/NIS/PASEP: 11 dígitos, dígito verificador com pesos 3,2,9,8,7,6,5,4,3,2 (o relógio de ponto identifica a pessoa por ele)
-function pisValido(p: string) {
-  if (!/^\d{11}$/.test(p) || /^(\d)\1{10}$/.test(p)) return false
-  const s = [3, 2, 9, 8, 7, 6, 5, 4, 3, 2].reduce((t, w, i) => t + w * Number(p[i]), 0)
-  const dv = 11 - (s % 11)
-  return (dv >= 10 ? 0 : dv) === Number(p[10])
-}
-const pisFmt = (p: string) => (/^\d{11}$/.test(p) ? `${p.slice(0, 3)}.${p.slice(3, 8)}.${p.slice(8, 10)}.${p[10]}` : p)
 const textoCel = (v: unknown) => (v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim())
 function dataISO(v: unknown): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10)
@@ -59,7 +51,7 @@ type Tipo = 'relacao' | 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
 const TIPOS: Record<Tipo, { nome: string; icone: string; campos: CampoId[] }> = {
   relacao: { nome: 'Relação cadastral (admissão, CPF e função)', icone: '📋', campos: ['admissao', 'cpf', 'cargo'] },
   cargos: { nome: 'Cargos e salários', icone: '💼', campos: ['cargo', 'salario', 'setor', 'loja'] },
-  cpf: { nome: 'CPF e PIS', icone: '🪪', campos: ['cpf', 'pis'] },
+  cpf: { nome: 'CPF', icone: '🪪', campos: ['cpf'] },
   ctps: { nome: 'CTPS', icone: '📘', campos: ['ctps', 'ctps_serie'] },
   admissao: { nome: 'Admissão', icone: '📅', campos: ['admissao'] },
   escala: { nome: 'Escala (setor e horário)', icone: '🗓️', campos: ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] },
@@ -69,7 +61,6 @@ const CAMPOS = [
   { id: 'nome', nome: 'Nome', teste: (h: string) => /^nome|colaborador|funcionario|empregado/.test(h) && !/empresa|mae|pai|social|cargo|funcao/.test(h) },
   { id: 'matricula', nome: 'Matrícula / código (se tiver)', teste: (h: string) => /matric|^cod|^registro|^chapa/.test(h) },
   { id: 'cpf', nome: 'CPF', teste: (h: string) => /cpf/.test(h) },
-  { id: 'pis', nome: 'PIS / NIS', teste: (h: string) => /\bpis\b|\bnis\b|pasep|\bnit\b/.test(h) },
   { id: 'ctps', nome: 'CTPS (nº)', teste: (h: string) => /ctps|carteira/.test(h) && !/serie|uf/.test(h) },
   { id: 'ctps_serie', nome: 'CTPS (série)', teste: (h: string) => /serie/.test(h) },
   { id: 'admissao', nome: 'Admissão', teste: (h: string) => /admiss/.test(h) },
@@ -240,7 +231,7 @@ function FormColab({ atual, filiais, empresas, fechar, feito }: { atual?: Colabo
   const { simulando } = useAuth()
   const v = (x: string | null | undefined) => x ?? ''
   const [f, setF] = useState({
-    nome: v(atual?.nome), cpf: atual?.cpf ? cpfFmt(atual.cpf) : '', pis: atual?.pis ? pisFmt(atual.pis) : '', ctps: v(atual?.ctps), admissao: v(atual?.admissao), cargo: v(atual?.cargo), setor: v(atual?.setor),
+    nome: v(atual?.nome), cpf: atual?.cpf ? cpfFmt(atual.cpf) : '', ctps: v(atual?.ctps), admissao: v(atual?.admissao), cargo: v(atual?.cargo), setor: v(atual?.setor),
     salario: atual?.salario != null ? String(atual.salario).replace('.', ',') : '', filial_id: atual ? lotacaoDe(atual) : '',
     turno: v(atual?.turno), dias_trabalho: v(atual?.dias_trabalho), dias_repouso: v(atual?.dias_repouso), entrada: v(atual?.entrada),
     intervalo_inicio: v(atual?.intervalo_inicio), intervalo_fim: v(atual?.intervalo_fim), saida: v(atual?.saida), domingo_inicio: v(atual?.domingo_inicio), domingo_fim: v(atual?.domingo_fim),
@@ -257,25 +248,23 @@ function FormColab({ atual, filiais, empresas, fechar, feito }: { atual?: Colabo
     const cpf = f.cpf.replace(/\D/g, '')
     if (f.nome.trim().length < 3) { setErro('Informe o nome.'); return }
     if (cpf && !cpfValido(cpf)) { setErro('CPF inválido.'); return }
-    const pis = f.pis.replace(/\D/g, '')
-    if (pis && !pisValido(pis)) { setErro('PIS inválido.'); return }
     const sal = f.salario.trim() ? valorBR(f.salario) : null
     if (f.salario.trim() && (sal == null || sal < 0)) { setErro('Salário inválido. Ex.: 1.850,00'); return }
     const n = (s: string) => s.trim() || null
     const dados: Record<string, unknown> = {
-      nome: f.nome.trim().toUpperCase(), cpf: cpf || null, pis: pis || null, ctps: n(f.ctps), admissao: f.admissao || null, cargo: n(f.cargo), setor: n(f.setor), salario: sal,
+      nome: f.nome.trim().toUpperCase(), cpf: cpf || null, ctps: n(f.ctps), admissao: f.admissao || null, cargo: n(f.cargo), setor: n(f.setor), salario: sal,
       ...dadosLotacao(f.filial_id), turno: n(f.turno), dias_trabalho: n(f.dias_trabalho), dias_repouso: n(f.dias_repouso),
       entrada: n(f.entrada), intervalo_inicio: n(f.intervalo_inicio), intervalo_fim: n(f.intervalo_fim), saida: n(f.saida), domingo_inicio: n(f.domingo_inicio), domingo_fim: n(f.domingo_fim), ativo: f.ativo,
     }
     const { error } = atual ? await supabase.from('rh_colaboradores').update(dados).eq('id', atual.id) : await supabase.from('rh_colaboradores').insert(dados)
-    if (error) { setErro(error.code === '23505' ? 'Já existe colaborador com este CPF, PIS ou matrícula.' : 'Não foi possível salvar.'); return }
+    if (error) { setErro(error.code === '23505' ? 'Já existe colaborador com este CPF ou matrícula.' : 'Não foi possível salvar.'); return }
     feito()
   }
   return (
     <form className="cartao form" onSubmit={salvar} noValidate style={{ border: '2px solid var(--acento)' }}>
       <h3>{atual ? `✏️ ${atual.nome}` : '+ Novo colaborador'}</h3>
       {campo('nome', 'Nome completo')}
-      <div className="form-linha">{campo('cpf', 'CPF', { inputMode: 'numeric' }, true)}{campo('pis', 'PIS', { inputMode: 'numeric' }, true)}{campo('ctps', 'CTPS nº / série', {}, true)}{campo('admissao', 'Admissão', { type: 'date' }, true)}</div>
+      <div className="form-linha">{campo('cpf', 'CPF', { inputMode: 'numeric' }, true)}{campo('ctps', 'CTPS nº / série', {}, true)}{campo('admissao', 'Admissão', { type: 'date' }, true)}</div>
       <div className="form-linha">{campo('cargo', 'Cargo / função')}{campo('setor', 'Setor')}</div>
       <div className="form-linha">
         {campo('salario', 'Salário (R$)', { inputMode: 'decimal', placeholder: '0,00' }, true)}
@@ -378,10 +367,10 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
   }
 
   // cada linha (da planilha ou do PDF) vira um registro com o nome, a matrícula e o dado do tipo
-  interface Reg { nome: string; matricula: string; cpf?: string; pis?: string; ctps?: string; admissao?: string | null; cargo?: string; setor?: string; salario?: number | null; filial_id?: number | null; erro?: string; horario?: Record<string, string> }
+  interface Reg { nome: string; matricula: string; cpf?: string; ctps?: string; admissao?: string | null; cargo?: string; setor?: string; salario?: number | null; filial_id?: number | null; erro?: string; horario?: Record<string, string> }
   const cab = tabela?.[0].map(textoCel) ?? []
   const registros: Reg[] = !tipo ? [] : pdf
-    ? pdf.itens.map((it) => ({ nome: it.nome, matricula: it.matricula, cpf: it.cpf, pis: it.pis, ctps: it.ctps, admissao: it.admissao, cargo: it.cargo, salario: it.salario, erro: it.erro, filial_id: lojaPadrao ? Number(lojaPadrao) : null }))
+    ? pdf.itens.map((it) => ({ nome: it.nome, matricula: it.matricula, cpf: it.cpf, ctps: it.ctps, admissao: it.admissao, cargo: it.cargo, salario: it.salario, erro: it.erro, filial_id: lojaPadrao ? Number(lojaPadrao) : null }))
     : (tabela?.slice(1) ?? []).filter((l) => l.some((x) => textoCel(x))).map((l) => {
       const pega = (k: CampoId) => (mapa[k] != null ? l[mapa[k]!] : undefined)
       const lj = semAcento(textoCel(pega('loja')))
@@ -389,7 +378,6 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       return {
         nome: textoCel(pega('nome')), matricula: textoCel(pega('matricula')),
         cpf: textoCel(pega('cpf')).replace(/\D/g, '') ? textoCel(pega('cpf')).replace(/\D/g, '').padStart(11, '0') : '',
-        pis: textoCel(pega('pis')).replace(/\D/g, '') ? textoCel(pega('pis')).replace(/\D/g, '').padStart(11, '0') : '',
         ctps: [textoCel(pega('ctps')), textoCel(pega('ctps_serie'))].filter(Boolean).join(' / série '),
         admissao: dataISO(pega('admissao')), cargo: textoCel(pega('cargo')), setor: textoCel(pega('setor')), salario: valorBR(pega('salario')),
         filial_id: fil?.id ?? (lojaPadrao ? Number(lojaPadrao) : null),
@@ -416,7 +404,6 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
     if (tipo === 'cpf') {
       if (!r.cpf || !cpfValido(r.cpf)) return { ok: false, erro: 'CPF inválido', nome, existe: false }
       dados.cpf = r.cpf
-      if (r.pis && pisValido(r.pis)) dados.pis = r.pis
     } else if (tipo === 'ctps') {
       if (!r.ctps) return { ok: false, erro: 'sem CTPS', nome, existe: false }
       dados.ctps = r.ctps
@@ -460,15 +447,8 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       const dono = lista.find((c) => c.cpf === r.cpf && c.id !== dados.id)
       if (dono) return { ok: false, erro: `⚠️ CPF já é de ${dono.nome}${dono.matricula ? ` (mat. ${dono.matricula})` : ''}`, nome, existe: false }
     }
-    // PIS que já é de outra pessoa (ou repetido no arquivo): grava só o CPF e avisa
-    let avisoPis = ''
-    if (dados.pis) {
-      const donoPis = lista.find((c) => c.pis === dados.pis && c.id !== dados.id)
-      const repetido = registros.findIndex((x) => x.pis === dados.pis) !== i
-      if (donoPis || repetido) { delete dados.pis; avisoPis = donoPis ? ` · ⚠️ PIS já é de ${donoPis.nome}` : ' · ⚠️ PIS repetido no arquivo' }
-    }
     const resumo = tipo === 'relacao' ? [dados.cargo, cpfFmt(r.cpf ?? ''), dados.admissao ? new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR') : null].filter(Boolean).join(' · ') : tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
-      : tipo === 'cpf' ? `${cpfFmt(r.cpf ?? '')}${dados.pis ? ` · PIS ${pisFmt(String(dados.pis))}` : r.pis && !avisoPis ? ' · PIS inválido (fica sem)' : avisoPis || ' · sem PIS'}` : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
+      : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
     return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!dados.id, resumo, parecido: parecido?.nome, outra: outras.has(i) }
   })
   const validas = linhas.filter((l) => l.ok)
