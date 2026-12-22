@@ -681,6 +681,8 @@ tr + tr td { border-top: 1px solid var(--borda); }
 @media print {
   @page compras { size: A4; margin: 0; }
   body.com-compras > :not(.compras-fundo) { display: none !important; }
+  body.com-compras .compras-fundo, body.com-compras .compras-fundo * { visibility: visible; }
+  body.com-compras, body.com-compras .compras-fundo { background: #fff !important; }
   body.com-compras .compras-fundo { position: static; background: none; padding: 0; overflow: visible; }
   body.com-compras .os-barra { display: none; }
   body.com-compras .compras-folha { page: compras; box-shadow: none; max-width: none; width: 210mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
