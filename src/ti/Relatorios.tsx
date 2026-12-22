@@ -11,7 +11,7 @@ const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency'
 const dt = (s?: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—')
 const STATUS: Record<string, string> = { aberto: 'Aberto', em_andamento: 'Em andamento', aguardando: 'Aguardando', resolvido: 'Resolvido', cancelado: 'Cancelado' }
 const SIT: Record<string, string> = { em_uso: 'Em uso', reserva: 'Reserva', manutencao: 'Em conserto', baixado: 'Baixado', mobilizado: 'Mobilizado' }
-const DESP: Record<string, string> = { peca: 'Peça', servico: 'Serviço', outro: 'Outro' }
+const DESP: Record<string, string> = { peca: 'Peça', servico: 'Serviço', suprimento: 'Suprimento', outro: 'Outro' }
 
 type Linha = (string | number)[]
 

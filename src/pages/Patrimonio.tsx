@@ -379,6 +379,13 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
 }
 
 // ---------- Ficha do equipamento ----------
+type UsoEstoque = { id: number; quantidade: number; valor_unit: number | null; lancado_em: string; chamado_id: number | null; ti_produtos: { nome: string; categoria: string | null; marca: string | null; modelo: string | null; custo_medio: number | null } | null }
+const DESP_TIPO: Record<string, string> = { peca: 'Peça', servico: 'Serviço', suprimento: 'Suprimento', outro: 'Outro' }
+/** Suprimento = o que a impressora/equipamento consome (toner, cartucho, tinta, papel, bobina, ribbon, etiqueta). Não é manutenção. */
+function ehSuprimento(p: { nome?: string | null; categoria?: string | null } | null): boolean {
+  const t = `${p?.categoria ?? ''} ${p?.nome ?? ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return /toner|cartucho|tinta|suprimento|bobina|ribbon|papel|etiqueta|cilindro|fotocondutor/.test(t)
+}
 function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
   e: Equip; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
 }) {
@@ -389,6 +396,7 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
   const [movs, setMovs] = useState<Mov[]>([])
   const [despesas, setDespesas] = useState<Despesa[]>([])
   const [chamados, setChamados] = useState<ChamadoEq[]>([])
+  const [usados, setUsados] = useState<UsoEstoque[]>([])
   const [qr, setQr] = useState('')
   const [modo, setModo] = useState<'' | 'editar' | 'mover' | 'despesa'>('')
 
@@ -398,11 +406,22 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
       supabase.from('ti_despesas').select('*').eq('equipamento_id', e.id).order('data', { ascending: false }),
       supabase.from('chamados').select('id, titulo, status, prioridade, criado_em').eq('equipamento_id', e.id).order('criado_em', { ascending: false }),
     ])
-    setMovs((m.data as Mov[]) ?? []); setDespesas((d.data as Despesa[]) ?? []); setChamados((c.data as ChamadoEq[]) ?? [])
+    const chs = (c.data as ChamadoEq[]) ?? []
+    setMovs((m.data as Mov[]) ?? []); setDespesas((d.data as Despesa[]) ?? []); setChamados(chs)
+    // itens do Estoque TI usados nos chamados deste equipamento (toner, peças…)
+    if (chs.length === 0) { setUsados([]); return }
+    const u = await supabase.from('ti_produto_movs').select('id, quantidade, valor_unit, lancado_em, chamado_id, ti_produtos(nome, categoria, marca, modelo, custo_medio)')
+      .eq('tipo', 'saida').in('chamado_id', chs.map((x) => x.id)).order('lancado_em', { ascending: false })
+    setUsados((u.data as unknown as UsoEstoque[]) ?? [])
   }
   useEffect(() => { carregar(); QRCode.toDataURL(urlEquip(e.codigo_publico), { margin: 1, width: 220 }).then(setQr) }, [e.id])
 
-  const total = despesas.reduce((s, d) => s + Number(d.valor), 0)
+  const valorUso = (u: UsoEstoque) => Number(u.quantidade) * Number(u.valor_unit ?? u.ti_produtos?.custo_medio ?? 0)
+  const despManut = despesas.filter((d) => d.tipo !== 'suprimento'), despSupr = despesas.filter((d) => d.tipo === 'suprimento')
+  const usoManut = usados.filter((u) => !ehSuprimento(u.ti_produtos)), usoSupr = usados.filter((u) => ehSuprimento(u.ti_produtos))
+  const total = despManut.reduce((s, d) => s + Number(d.valor), 0) + usoManut.reduce((s, u) => s + valorUso(u), 0)
+  const totalSupr = despSupr.reduce((s, d) => s + Number(d.valor), 0) + usoSupr.reduce((s, u) => s + valorUso(u), 0)
+  const totalDesp = despesas.reduce((s, d) => s + Number(d.valor), 0)
   const pct = e.compra_valor ? (total / Number(e.compra_valor)) * 100 : null
   const garantiaOk = e.garantia_ate && e.garantia_ate >= hojeISO()
   const local = (f: number | null, s: number | null) => `${f ? nomeFilial[f] ?? `filial ${f}` : '—'}${s ? ` · ${nomeSetor[s] ?? ''}` : ''}`
@@ -452,8 +471,14 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
         <div className={`cartao ${pct != null && pct >= 50 ? 'linha-tom tom-recusa' : ''}`} style={{ display: 'grid', gap: 6 }}>
           <span className="kpi-rotulo">Gasto com manutenção</span>
           <span className="kpi-valor" style={{ fontSize: 24 }}>{brl(total)}</span>
-          <span className="kpi-nota">{despesas.length} despesa(s) · {chamados.length} chamado(s)</span>
+          <span className="kpi-nota">peças e serviços · {despManut.length + usoManut.length} lançamento(s) · {chamados.length} chamado(s)</span>
           {pct != null && <span className={pct >= 50 ? 'tom-texto' : 'kpi-nota'}>{pct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% do valor de compra{pct >= 50 ? ' · avalie trocar em vez de consertar' : ''}</span>}
+        </div>
+        <div className="cartao" style={{ display: 'grid', gap: 6 }}>
+          <span className="kpi-rotulo">Gasto com suprimentos</span>
+          <span className="kpi-valor" style={{ fontSize: 24 }}>{brl(totalSupr)}</span>
+          <span className="kpi-nota">toner, cartucho, papel… · {despSupr.length + usoSupr.length} lançamento(s)</span>
+          <span className="kpi-nota">Não entra no gasto com manutenção</span>
         </div>
         {qr && (
           <div className="cartao" style={{ alignItems: 'center', gap: 6 }}>
@@ -478,18 +503,33 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
       </section>
 
       <section className="cartao" style={{ gap: 8 }}>
-        <h3>Despesas · {brl(total)}</h3>
+        <h3>Despesas · {brl(totalDesp)}</h3>
         {despesas.length === 0 ? <p className="kpi-nota">Nenhuma despesa lançada.</p> : (
           <div className="tabela-box"><table>
             <thead><tr><th>Data</th><th>O quê</th><th>Tipo</th><th>Valor</th><th>Chamado</th><th>Lançado por</th></tr></thead>
             <tbody>{despesas.map((d) => (
               <tr key={d.id}><td>{dataBR(d.data)}</td><td style={{ whiteSpace: 'normal' }}>{d.descricao}{d.fornecedor ? ` · ${d.fornecedor}` : ''}{d.nota ? ` · NF ${d.nota}` : ''}</td>
-                <td>{d.tipo === 'peca' ? 'Peça' : d.tipo === 'servico' ? 'Serviço' : 'Outro'}</td><td><strong>{brl(Number(d.valor))}</strong></td>
+                <td>{DESP_TIPO[d.tipo] ?? 'Outro'}</td><td><strong>{brl(Number(d.valor))}</strong></td>
                 <td>{d.chamado_id ? `#${d.chamado_id}` : '—'}</td><td>{(d.lancado_nome ?? '—').split(' ')[0]}</td></tr>
             ))}</tbody>
           </table></div>
         )}
       </section>
+      {usados.length > 0 && (
+        <section className="cartao" style={{ gap: 8 }}>
+          <h3>Itens do Estoque TI usados · {brl(usados.reduce((t, u) => t + valorUso(u), 0))}</h3>
+          <div className="tabela-box"><table>
+            <thead><tr><th>Data</th><th>Item</th><th>Conta como</th><th>Qtd.</th><th>Valor</th><th>Chamado</th></tr></thead>
+            <tbody>{usados.map((u) => (
+              <tr key={u.id}><td>{dataBR(u.lancado_em.slice(0, 10))}</td>
+                <td style={{ whiteSpace: 'normal' }}>{u.ti_produtos?.nome ?? '—'}{u.ti_produtos?.marca || u.ti_produtos?.modelo ? ` · ${[u.ti_produtos?.marca, u.ti_produtos?.modelo].filter(Boolean).join(' ')}` : ''}</td>
+                <td>{ehSuprimento(u.ti_produtos) ? 'Suprimento' : 'Manutenção'}</td>
+                <td>{Number(u.quantidade).toLocaleString('pt-BR')}</td><td><strong>{brl(valorUso(u))}</strong></td>
+                <td>{u.chamado_id ? `#${u.chamado_id}` : '—'}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
 
       <section className="cartao" style={{ gap: 8 }}>
         <h3>Histórico</h3>
@@ -569,7 +609,7 @@ function NovaDespesa({ e, chamados, simulando, fechar, feito }: { e: Equip; cham
       <h3>Nova despesa</h3>
       <div className="form-linha">
         <div className="campo curto"><label htmlFor="dp-d">Data</label><input id="dp-d" type="date" value={d.data} onChange={(x) => setD({ ...d, data: x.target.value })} /></div>
-        <div className="campo curto"><label htmlFor="dp-t">Tipo</label><select id="dp-t" value={d.tipo} onChange={(x) => setD({ ...d, tipo: x.target.value })}><option value="peca">Peça</option><option value="servico">Serviço</option><option value="outro">Outro</option></select></div>
+        <div className="campo curto"><label htmlFor="dp-t">Tipo</label><select id="dp-t" value={d.tipo} onChange={(x) => setD({ ...d, tipo: x.target.value })}><option value="peca">Peça</option><option value="servico">Serviço</option><option value="suprimento">Suprimento (toner, cartucho…)</option><option value="outro">Outro</option></select></div>
         <div className="campo"><label htmlFor="dp-desc">O quê</label><input id="dp-desc" placeholder="Ex.: Fonte 400W, troca de cabeça de impressão" value={d.descricao} onChange={(x) => setD({ ...d, descricao: x.target.value })} /></div>
         <div className="campo curto"><label htmlFor="dp-v">Valor (R$)</label><input id="dp-v" inputMode="decimal" value={d.valor} onChange={(x) => setD({ ...d, valor: x.target.value })} /></div>
       </div>
