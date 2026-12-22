@@ -13,6 +13,7 @@ import { Relatorios } from '../ti/Relatorios'
 import { PecasFicha } from '../ti/Componentes'
 import { LixoEletronico } from '../ti/LixoEletronico'
 import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
+import { ehSuprimento } from '../ti/suprimento'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -381,11 +382,6 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
 // ---------- Ficha do equipamento ----------
 type UsoEstoque = { id: number; quantidade: number; valor_unit: number | null; lancado_em: string; chamado_id: number | null; ti_produtos: { nome: string; categoria: string | null; marca: string | null; modelo: string | null; custo_medio: number | null } | null }
 const DESP_TIPO: Record<string, string> = { peca: 'Peça', servico: 'Serviço', suprimento: 'Suprimento', outro: 'Outro' }
-/** Suprimento = o que a impressora/equipamento consome (toner, cartucho, tinta, papel, bobina, ribbon, etiqueta). Não é manutenção. */
-function ehSuprimento(p: { nome?: string | null; categoria?: string | null } | null): boolean {
-  const t = `${p?.categoria ?? ''} ${p?.nome ?? ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  return /toner|cartucho|tinta|suprimento|bobina|ribbon|papel|etiqueta|cilindro|fotocondutor/.test(t)
-}
 function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
   e: Equip; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
 }) {

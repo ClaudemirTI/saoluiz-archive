@@ -30,6 +30,7 @@ interface Chamado {
   aprovacao_motivo: string | null
   solucao?: string | null
   custo?: number | null
+  custo_tipo?: string | null
   nf_numero?: string | null
   nf_fornecedor?: string | null
   nf_path?: string | null
@@ -90,7 +91,7 @@ export default function Chamados() {
   async function carregar() {
     const { data } = await supabase
       .from('chamados')
-      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id, tecnico_id, aprovacao, aprovacao_motivo, solucao, custo, nf_numero, nf_fornecedor, nf_path')
+      .select('id, titulo, descricao, categoria, prioridade, status, filial_id, solicitante_id, responsavel_id, criado_em, atualizado_em, equipamento_id, setor_id, tecnico_id, aprovacao, aprovacao_motivo, solucao, custo, custo_tipo, nf_numero, nf_fornecedor, nf_path')
       .order('atualizado_em', { ascending: false })
       .limit(300)
     const l = (data as Chamado[]) ?? []

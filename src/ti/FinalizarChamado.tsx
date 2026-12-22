@@ -3,18 +3,20 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { brl } from '../hort/comum'
 import { enviarFotoTI } from './Fotos'
+import { ehSuprimento, NOME_TIPO_GASTO, type TipoGasto } from './suprimento'
 
 // Finalizar chamado: o que foi feito, valor do conserto e NF (foto ou PDF). O valor vira despesa do equipamento.
 const numeroBR = (s: string) => { const v = Number(String(s).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN }
 
 export function FinalizarChamado({ chamado, equipe, onMudou }: {
-  chamado: { id: number; status: string; tecnico_id: number | null; solucao?: string | null; custo?: number | null; nf_numero?: string | null; nf_fornecedor?: string | null; nf_path?: string | null }
+  chamado: { id: number; status: string; tecnico_id: number | null; solucao?: string | null; custo?: number | null; custo_tipo?: string | null; nf_numero?: string | null; nf_fornecedor?: string | null; nf_path?: string | null }
   equipe: boolean; onMudou: () => void
 }) {
   const { simulando } = useAuth()
   const [aberto, setAberto] = useState(false)
   const [solucao, setSolucao] = useState('')
   const [valor, setValor] = useState('')
+  const [tipo, setTipo] = useState<TipoGasto>('servico')
   const [fornecedor, setFornecedor] = useState('')
   const [nota, setNota] = useState('')
   const [arquivo, setArquivo] = useState<File | null>(null)
@@ -28,6 +30,15 @@ export function FinalizarChamado({ chamado, equipe, onMudou }: {
     if (!aberto || fornecedor || !chamado.tecnico_id) return
     supabase.from('ti_tecnicos').select('nome, empresa').eq('id', chamado.tecnico_id).maybeSingle()
       .then(({ data }) => { const t = data as { nome: string; empresa: string | null } | null; if (t) setFornecedor(t.empresa || t.nome) })
+  }, [aberto])
+  // se o chamado usou toner/cartucho do Estoque TI, o gasto já vem marcado como suprimento
+  useEffect(() => {
+    if (!aberto) return
+    supabase.from('ti_produto_movs').select('ti_produtos(nome, categoria)').eq('chamado_id', chamado.id).eq('tipo', 'saida')
+      .then(({ data }) => {
+        const itens = ((data ?? []) as unknown as { ti_produtos: { nome: string; categoria: string | null } | null }[]).map((x) => x.ti_produtos)
+        if (itens.length && itens.every((p) => ehSuprimento(p))) setTipo('suprimento')
+      })
   }, [aberto])
   useEffect(() => {
     setLinkNF('')
@@ -51,7 +62,7 @@ export function FinalizarChamado({ chamado, equipe, onMudou }: {
           if (error) throw error
         } else anexo = await enviarFotoTI(arquivo, `chamados/${chamado.id}`)
       }
-      const { error } = await supabase.rpc('finalizar_chamado', { p_id: chamado.id, p_solucao: solucao, p_valor: v, p_fornecedor: fornecedor || null, p_nota: nota || null, p_anexo: anexo })
+      const { error } = await supabase.rpc('finalizar_chamado', { p_id: chamado.id, p_solucao: solucao, p_valor: v, p_fornecedor: fornecedor || null, p_nota: nota || null, p_anexo: anexo, p_tipo: tipo })
       if (error) throw error
       setAberto(false); onMudou()
     } catch { setErro('Não foi possível finalizar. Confira os dados e tente de novo.') }
@@ -65,7 +76,7 @@ export function FinalizarChamado({ chamado, equipe, onMudou }: {
       <span style={{ whiteSpace: 'pre-wrap' }}>{chamado.solucao}</span>
       {(chamado.custo != null || chamado.nf_numero || chamado.nf_fornecedor) && (
         <span className="kpi-nota">
-          {chamado.custo != null ? <>Valor do conserto: <strong>{brl(Number(chamado.custo))}</strong></> : 'Sem custo'}
+          {chamado.custo != null ? <>{chamado.custo_tipo === 'suprimento' ? 'Valor do suprimento' : chamado.custo_tipo === 'peca' ? 'Valor da peça' : 'Valor do conserto'}: <strong>{brl(Number(chamado.custo))}</strong></> : 'Sem custo'}
           {chamado.nf_numero ? ` · NF ${chamado.nf_numero}` : ''}{chamado.nf_fornecedor ? ` · ${chamado.nf_fornecedor}` : ''}
         </span>
       )}
@@ -81,8 +92,12 @@ export function FinalizarChamado({ chamado, equipe, onMudou }: {
       <div className="campo"><label htmlFor={`fin-sol-${chamado.id}`}>O que foi feito?</label>
         <textarea id={`fin-sol-${chamado.id}`} rows={3} value={solucao} onChange={(e) => setSolucao(e.target.value)} placeholder="Ex.: trocada a placa da fonte e feita a limpeza do carrinho de impressão" /></div>
       <div className="form-linha">
-        <div className="campo curto"><label htmlFor={`fin-val-${chamado.id}`}>Valor do conserto (R$)</label>
+        <div className="campo curto"><label htmlFor={`fin-val-${chamado.id}`}>Valor (R$)</label>
           <input id={`fin-val-${chamado.id}`} inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00 (deixe vazio se não teve custo)" /></div>
+        <div className="campo curto"><label htmlFor={`fin-tipo-${chamado.id}`}>Tipo do gasto</label>
+          <select id={`fin-tipo-${chamado.id}`} value={tipo} onChange={(e) => setTipo(e.target.value as TipoGasto)}>
+            {(Object.keys(NOME_TIPO_GASTO) as TipoGasto[]).map((k) => <option key={k} value={k}>{NOME_TIPO_GASTO[k]}</option>)}
+          </select></div>
         <div className="campo"><label htmlFor={`fin-forn-${chamado.id}`}>Empresa / fornecedor</label>
           <input id={`fin-forn-${chamado.id}`} value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} placeholder="Ex.: Pesar Maringá" /></div>
         <div className="campo curto"><label htmlFor={`fin-nf-${chamado.id}`}>Nº da NF</label>
@@ -95,7 +110,7 @@ export function FinalizarChamado({ chamado, equipe, onMudou }: {
         </label>
         {arquivo && <span className="kpi-nota">{arquivo.type === 'application/pdf' ? '📄' : '🖼️'} {arquivo.name} <button type="button" className="link-linha" onClick={() => setArquivo(null)}>remover</button></span>}
       </div>
-      <p className="kpi-nota">O valor entra como despesa na ficha do equipamento. O chamado vai para <strong>Resolvido</strong> e segue para a aprovação do master.</p>
+      <p className="kpi-nota">O valor entra na ficha do equipamento: serviço e peça contam como <strong>manutenção</strong>; toner, cartucho e afins como <strong>suprimento</strong>. O chamado vai para <strong>Resolvido</strong> e segue para a aprovação do master.</p>
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="submit" className="botao" disabled={salvando}>{salvando ? 'Finalizando…' : '✅ Finalizar'}</button>
