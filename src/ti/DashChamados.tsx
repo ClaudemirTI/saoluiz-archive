@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
+import { useTipoGrafico, SeletorGrafico, Pizza, Linha, CORES_GRAFICO, type Serie } from './Graficos'
 
 // Métricas dos chamados (equipe de TI e master)
 interface Ch {
@@ -10,13 +11,19 @@ const ABERTOS = ['aberto', 'em_andamento', 'aguardando']
 const horas = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 3600000
 const fmtH = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h` : `${(h / 24).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias`)
 
-function Barras({ titulo, itens, cor = 'var(--acento)', vazio = 'Sem dados no período.' }: { titulo: string; itens: [string, number][]; cor?: string; vazio?: string }) {
+function Barras({ titulo, chave, itens, cor = 'var(--acento)', vazio = 'Sem dados no período.' }: { titulo: string; chave: string; itens: [string, number][]; cor?: string; vazio?: string }) {
+  const [tipo, setTipo] = useTipoGrafico(`chamados-${chave}`)
   const max = Math.max(1, ...itens.map(([, n]) => n))
   const total = itens.reduce((t, [, n]) => t + n, 0) || 1
   return (
     <div className="cartao" style={{ gap: 10 }}>
-      <h3 style={{ margin: 0 }}>{titulo}</h3>
-      {itens.length === 0 ? <span className="kpi-nota">{vazio}</span> : (
+      <div className="cartao-topo">
+        <h3 style={{ margin: 0 }}>{titulo}</h3>
+        <SeletorGrafico tipos={['barras', 'pizza']} valor={tipo} onChange={setTipo} rotulo={titulo} />
+      </div>
+      {itens.length === 0 ? <span className="kpi-nota">{vazio}</span> : tipo === 'pizza' ? (
+        <Pizza itens={itens} centro={{ rotulo: 'Chamados', valor: String(total) }} />
+      ) : (
         <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
           {itens.map(([nome, n]) => (
             <li key={nome} style={{ display: 'grid', gap: 4 }}>
@@ -83,10 +90,10 @@ export function DashChamados({ lista, filiais, categorias, prioridades }: {
       <GastosPorLoja filiais={filiais} />
 
       <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
-        <Barras titulo="Por categoria" itens={m.porCategoria} />
-        <Barras titulo="Por loja" itens={m.porLoja} />
-        <Barras titulo="Por técnico" itens={m.porTecnico} cor="var(--texto-2)" />
-        <Barras titulo="Por prioridade" itens={m.porPrioridade} cor="var(--alerta)" />
+        <Barras titulo="Por categoria" chave="categoria" itens={m.porCategoria} />
+        <Barras titulo="Por loja" chave="loja" itens={m.porLoja} />
+        <Barras titulo="Por técnico" chave="tecnico" itens={m.porTecnico} cor="var(--texto-2)" />
+        <Barras titulo="Por prioridade" chave="prioridade" itens={m.porPrioridade} cor="var(--alerta)" />
       </div>
     </section>
   )
@@ -107,6 +114,7 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
   const [dados, setDados] = useState<Record<number, Gasto[]>>({})
   const [erro, setErro] = useState(false)
   const [aberta, setAberta] = useState<string | null>(null)
+  const [grafico, setGrafico] = useTipoGrafico('chamados-gastos', 'barras', ['barras', 'pizza', 'linha'])
   const [itens, setItens] = useState<Record<string, ItemGasto[] | 'erro'>>({})
   const chavePeriodo = modo === 'mes' ? `${ano}-${mes}` : String(ano)
   useEffect(() => { setAberta(null) }, [chavePeriodo])
@@ -145,12 +153,22 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
   const avancar = () => { if (modo === 'ano') setAno(ano + 1); else if (mes === 12) { setMes(1); setAno(ano + 1) } else setMes(mes + 1) }
   const noFim = modo === 'ano' ? ano >= hoje.getFullYear() : ano > hoje.getFullYear() || (ano === hoje.getFullYear() && mes >= hoje.getMonth() + 1)
   const COR_S = 'var(--texto-2)', COR_P = 'var(--acento)'
+  // linha: 12 meses do ano, uma linha por loja (as 5 que mais gastaram no ano) + total tracejado
+  const series: Serie[] = (() => {
+    const lojas = Object.values(doAno.reduce<Record<string, { id: number | null; nome: string; t: number; v: number[] }>>((acc, g) => {
+      const k = String(g.filial_id ?? 'sem'); acc[k] = acc[k] ?? { id: g.filial_id, nome: nomeF(g.filial_id), t: 0, v: Array(12).fill(0) }
+      const val = g.servicos + g.produtos; acc[k].t += val; acc[k].v[g.mes - 1] += val; return acc
+    }, {})).sort((a, b) => b.t - a.t)
+    const top = lojas.slice(0, 5).map((l, i) => ({ nome: l.nome, valores: l.v, cor: CORES_GRAFICO[i] }))
+    return lojas.length > 1 ? [...top, { nome: 'Total', valores: porMes, cor: 'var(--texto)', tracejada: true }] : top
+  })()
 
   return (
     <div className="cartao" style={{ gap: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <h3 style={{ margin: 0 }}>💰 Gasto da TI por loja</h3>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <SeletorGrafico tipos={['barras', 'pizza', 'linha']} valor={grafico} onChange={setGrafico} rotulo="Gasto da TI por loja" />
           <div style={{ display: 'flex', gap: 6 }} role="group" aria-label="Mensal ou anual">
             <button type="button" className={`nivel-btn${modo === 'mes' ? ' ativo' : ''}`} onClick={() => setModo('mes')}>Mensal</button>
             <button type="button" className={`nivel-btn${modo === 'ano' ? ' ativo' : ''}`} onClick={() => setModo('ano')}>Anual</button>
@@ -167,10 +185,17 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
             {variacao != null && <span className="kpi-nota" style={{ color: variacao > 0 ? 'var(--alerta)' : '#2f9e5b', fontWeight: 700 }}>{variacao > 0 ? '▲' : variacao < 0 ? '▼' : '='} {Math.abs(variacao)}% em relação a {nomeAnt}</span>}
             {variacao == null && totalAnt === 0 && total > 0 && <span className="kpi-nota">sem gasto em {nomeAnt}</span>}
           </div>
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
+          {grafico === 'pizza' && porLoja.length > 0 && <Pizza itens={porLoja.map((l) => [l.nome, l.s + l.p])} formatar={brl} centro={{ rotulo: 'Total', valor: curto(total) }} />}
+          {grafico === 'linha' && (series.length === 0 ? <span className="kpi-nota">Nenhum gasto em {ano}.</span> : (
+            <>
+              <span className="kpi-nota">Evolução mês a mês em {ano}{modo === 'mes' ? ` · ${MESES[mes - 1]} marcado` : ''} (toque num ponto para abrir o mês)</span>
+              <Linha series={series} rotulos={MESES.map((x) => x[0].toUpperCase() + x.slice(1, 3))} formatar={brl} destaque={modo === 'mes' ? mes - 1 : undefined} onPonto={(i) => { setMes(i + 1); setModo('mes') }} />
+            </>
+          ))}
+          {grafico === 'barras' && <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
             <span><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: COR_S, verticalAlign: 'middle' }} /> Serviços e consertos</span>
             <span><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: COR_P, verticalAlign: 'middle' }} /> Produtos do estoque usados</span>
-          </div>
+          </div>}
           {porLoja.length === 0 ? <span className="kpi-nota">Nenhum gasto em {nomePeriodo}.</span> : (
             <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
               {porLoja.map((l) => {
@@ -186,10 +211,10 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
                         <button type="button" className="nivel-btn" style={{ padding: '2px 10px', fontSize: 12 }} aria-expanded={aberta === chave} onClick={() => setAberta(aberta === chave ? null : chave)}>{aberta === chave ? 'Fechar ▴' : 'Ver detalhes ▾'}</button>
                       </span>
                     </span>
-                    <div style={{ height: 16, borderRadius: 6, background: 'var(--cartao-3)', overflow: 'hidden', display: 'flex' }}>
+                    {grafico === 'barras' && <div style={{ height: 16, borderRadius: 6, background: 'var(--cartao-3)', overflow: 'hidden', display: 'flex' }}>
                       <div style={{ width: `${(l.s / maxLoja) * 100}%`, background: COR_S }} />
                       <div style={{ width: `${(l.p / maxLoja) * 100}%`, background: COR_P }} />
-                    </div>
+                    </div>}
                     {aberta === chave && (
                       !lista ? <span className="kpi-nota">Carregando…</span> : lista === 'erro' ? <span className="kpi-nota">Não foi possível carregar os detalhes.</span> : (
                         <div className="tabela-box" style={{ marginTop: 4 }}>
@@ -214,7 +239,7 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
               })}
             </ol>
           )}
-          {modo === 'ano' && (
+          {modo === 'ano' && grafico === 'barras' && (
             <div style={{ display: 'grid', gap: 4 }}>
               <span className="kpi-nota">Mês a mês em {ano} (toque num mês para ver por loja)</span>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 6, alignItems: 'end', height: 130 }}>

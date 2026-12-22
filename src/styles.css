@@ -690,3 +690,30 @@ tr + tr td { border-top: 1px solid var(--borda); }
   body.com-compras .os-barra { display: none; }
   body.com-compras .compras-folha { page: compras; box-shadow: none; max-width: none; width: 210mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 }
+
+/* ---------- Gráficos: seletor, pizza e linha ---------- */
+.seletor-grafico { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--borda-2); border-radius: 10px; background: var(--cartao-2); }
+.seletor-grafico button { width: 34px; height: 30px; border: 0; border-radius: 7px; background: none; cursor: pointer; font-size: 16px; line-height: 1; opacity: .55; transition: background .15s, opacity .15s; }
+.seletor-grafico button:hover { opacity: 1; }
+.seletor-grafico button.ativo { background: var(--acento); opacity: 1; box-shadow: 0 2px 6px color-mix(in srgb, var(--acento) 35%, transparent); }
+.seletor-grafico button:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 1px; }
+.cartao-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pizza { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.pizza svg { width: 170px; height: 170px; flex: none; overflow: visible; }
+.pizza-centro-rotulo { font-size: 2.6px; fill: var(--apagado); font-weight: 700; }
+.pizza-centro-valor { font-size: 5px; fill: var(--texto); font-weight: 800; }
+.pizza-legenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1; min-width: 180px; font-size: 14px; }
+.pizza-legenda li { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 6px; }
+.pizza-legenda li.ativo { background: var(--cartao-2); }
+.pizza-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pizza-cor { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; vertical-align: middle; margin-right: 4px; }
+.linha-graf { display: grid; gap: 6px; }
+.linha-area { position: relative; height: 200px; }
+.linha-area svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.linha-pontos { position: absolute; inset: 0; }
+.linha-ponto { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--cartao); padding: 0; cursor: pointer; }
+.linha-ponto:hover, .linha-ponto:focus-visible { transform: scale(1.4); outline: none; }
+.linha-rotulos { position: relative; height: 18px; }
+.linha-rotulos span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--apagado); white-space: nowrap; }
+.linha-rotulos span.ativo { color: var(--acento-texto); font-weight: 800; }
+.linha-legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
