@@ -55,7 +55,6 @@ export default function EntradaNF() {
       <nav className="abas" aria-label="Entrada de NF">
         {ABAS.map(([id, nome]) => (
           <button key={id} type="button" className={`aba${aba === id ? ' ativo' : ''}`}
-            style={{ background: 'none', border: 0, borderBottom: `2px solid ${aba === id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
             onClick={() => setAba(id)}>{nome}</button>
         ))}
       </nav>

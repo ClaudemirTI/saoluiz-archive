@@ -61,7 +61,6 @@ export default function EstoqueHort() {
     <nav className="abas" aria-label="Estoque HORT">
       {([['filiais', 'Filiais'], ['pedidos', 'Pedidos das filiais']] as const).map(([id, nome]) => (
         <button key={id} type="button" className={`aba${ver === id ? ' ativo' : ''}`}
-          style={{ background: 'none', border: 0, borderBottom: `2px solid ${ver === id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
           onClick={() => trocarVer(id)}>{nome}</button>
       ))}
     </nav>
@@ -184,7 +183,6 @@ function FilialHort({ filial, pai, voltar }: { filial: Filial; pai?: string; vol
       <nav className="abas" aria-label="Menu da filial">
         {ABAS.filter((a) => a.id !== 'produtos' || meuNivel !== 'lancar').map((a) => (
           <button key={a.id} type="button" className={`aba${aba === a.id ? ' ativo' : ''}`}
-            style={{ background: 'none', border: 0, borderBottom: `2px solid ${aba === a.id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
             onClick={() => irPara(a.id)}>{a.nome}</button>
         ))}
       </nav>

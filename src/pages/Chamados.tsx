@@ -144,7 +144,7 @@ export default function Chamados() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <nav className="abas" aria-label="Filtro" style={{ borderBottom: 0 }}>
           {(['abertos', ...(usuario?.papel === 'master' || qtdAprovar ? ['aprovar'] as const : []), 'resolvidos', 'todos'] as const).map((f) => (
-            <button key={f} type="button" className={`aba${filtro === f ? ' ativo' : ''}`} style={{ background: 'none', border: 0, borderBottom: `2px solid ${filtro === f ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }} onClick={() => setFiltro(f)}>
+            <button key={f} type="button" className={`aba${filtro === f ? ' ativo' : ''}`} onClick={() => setFiltro(f)}>
               {f === 'abertos' ? 'Em aberto' : f === 'aprovar' ? `⏳ Aguardando aprovação (${qtdAprovar})` : f === 'resolvidos' ? 'Encerrados' : 'Todos'}
             </button>
           ))}

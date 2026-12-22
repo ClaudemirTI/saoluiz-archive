@@ -322,13 +322,16 @@ h1, h2, h3 { font-family: Sora, Manrope, sans-serif; letter-spacing: -0.02em; ma
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--alerta); color: #fff;
   font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
 }
-.abas { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--borda); }
+/* Abas em destaque: barra com botões grandes; a aba aberta fica cheia na cor do tema */
+.abas { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 14px; }
 .aba {
-  height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px;
-  color: var(--apagado); font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  height: 44px; padding: 0 18px; display: flex; align-items: center; gap: 8px; cursor: pointer; font: inherit;
+  color: var(--texto-2); font-weight: 800; font-size: 15px; background: var(--cartao); border: 1px solid var(--borda-2); border-radius: 10px;
+  transition: background .15s, color .15s, box-shadow .15s, transform .15s;
 }
-.aba:hover { color: var(--texto); text-decoration: none; }
-.aba.ativo { color: var(--texto); border-bottom-color: var(--acento); }
+.aba:hover { color: var(--texto); text-decoration: none; border-color: var(--acento); box-shadow: 0 2px 8px color-mix(in srgb, var(--acento) 25%, transparent); }
+.aba.ativo { color: var(--sobre-acento); background: var(--acento); border-color: var(--acento); box-shadow: 0 4px 14px color-mix(in srgb, var(--acento) 40%, transparent); }
+.aba:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 2px; }
 
 /* ---------- Tabelas ---------- */
 .tabela-box { background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; overflow-x: auto; }

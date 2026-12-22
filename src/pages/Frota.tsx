@@ -56,7 +56,6 @@ export default function Frota() {
       <nav className="abas" aria-label="Seções da frota">
         {ABAS.map((a) => (
           <button key={a.id} type="button" className={`aba${aba === a.id ? ' ativo' : ''}`}
-            style={{ background: 'none', border: 0, borderBottom: `2px solid ${aba === a.id ? 'var(--acento)' : 'transparent'}`, cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
             onClick={() => setAba(a.id)}>{a.nome}</button>
         ))}
         {['Abastecimentos', 'Entradas de diesel', 'Manutenção'].map((n) => (
