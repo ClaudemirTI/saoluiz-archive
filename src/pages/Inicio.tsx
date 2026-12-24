@@ -1,6 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { AREAS, GRUPOS } from '../areas'
+
+const MapaLojas = lazy(() => import('../components/MapaLojas'))
 
 function saudacao() {
   const h = new Date().getHours()
@@ -55,6 +58,12 @@ export default function Inicio() {
           </div>
         </section>
       ))}
+      <section className="grupo-areas" aria-label="Nossas lojas">
+        <h2 className="grupo-titulo">🗺️ Nossas lojas</h2>
+        <Suspense fallback={<div className="cartao"><span className="kpi-nota">Carregando mapa…</span></div>}>
+          <MapaLojas />
+        </Suspense>
+      </section>
     </>
   )
 }

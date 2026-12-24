@@ -717,3 +717,46 @@ tr + tr td { border-top: 1px solid var(--borda); }
 .linha-rotulos span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--apagado); white-space: nowrap; }
 .linha-rotulos span.ativo { color: var(--acento-texto); font-weight: 800; }
 .linha-legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+
+/* ---------- Mapa das lojas ---------- */
+.mapa-lojas { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 860px) { .mapa-lojas { grid-template-columns: 1fr; } }
+.ml-mapa { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--borda); background: var(--cartao-2); }
+.ml-caixa { height: 440px; width: 100%; background: var(--cartao-2); }
+@media (max-width: 860px) { .ml-caixa { height: 340px; } }
+.ml-mapa .leaflet-tile-pane { filter: saturate(.35) contrast(1.02); }
+.ml-mapa.escuro .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.3); }
+.ml-mapa .leaflet-container { font: inherit; background: var(--cartao-2); }
+.ml-mapa .leaflet-control-attribution { background: color-mix(in srgb, var(--cartao) 85%, transparent); color: var(--apagado); font-size: 10px; }
+.ml-mapa .leaflet-control-attribution a { color: var(--acento-texto); }
+.ml-mapa .leaflet-bar a { background: var(--cartao); color: var(--texto); border-color: var(--borda); }
+.ml-mapa .leaflet-bar a:hover { background: var(--cartao-2); }
+.ml-vazio { position: absolute; inset: auto 12px 12px 12px; z-index: 500; background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--apagado); }
+.ml-icone { background: none; border: 0; }
+.ml-pin { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%;
+  background: var(--acento); color: var(--sobre-acento); border: 3px solid var(--cartao); box-shadow: 0 2px 10px color-mix(in srgb, var(--acento) 45%, transparent);
+  font-weight: 800; cursor: pointer; transition: transform .15s; }
+.ml-pin:hover { transform: translate(-50%, -50%) scale(1.12); }
+.ml-cidade { width: 40px; height: 40px; font-size: 16px; }
+.ml-loja { width: 38px; height: 38px; font-size: 13px; border-radius: 50% 50% 50% 6px; }
+.ml-pin.sel { outline: 4px solid color-mix(in srgb, var(--acento) 35%, transparent); }
+.ml-pin.alerta { background: var(--alerta); box-shadow: 0 2px 10px color-mix(in srgb, var(--alerta) 45%, transparent); }
+.ml-novo { width: 40px; height: 40px; background: var(--cartao); border-color: var(--acento); font-size: 18px; }
+.ml-rotulo { position: absolute; left: 0; top: 24px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 800; color: var(--texto);
+  background: color-mix(in srgb, var(--cartao) 88%, transparent); padding: 1px 7px; border-radius: 6px; border: 1px solid var(--borda); pointer-events: none; }
+.ml-painel { display: grid; gap: 10px; max-height: 440px; overflow: auto; }
+.ml-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ml-lista button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda); background: var(--cartao); color: var(--texto); font: inherit; cursor: pointer; }
+.ml-lista button:hover { border-color: var(--acento); background: var(--cartao-2); }
+.ml-bolinha { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--acento); color: var(--sobre-acento); font-weight: 800; font-size: 13px; flex: none; }
+.ml-bolinha.alerta { background: var(--alerta); }
+.ml-loja-cartao { display: grid; gap: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: var(--cartao); }
+.ml-loja-cartao.sel { border-color: var(--acento); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 25%, transparent); }
+.ml-loja-titulo { background: none; border: 0; padding: 0; font: inherit; font-size: 15px; color: var(--texto); text-align: left; cursor: pointer; }
+.ml-loja-titulo:hover { color: var(--acento-texto); }
+.ml-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.ml-kpis div { background: var(--cartao-2); border-radius: 8px; padding: 6px 8px; }
+.ml-kpis span { display: block; font-size: 11px; color: var(--apagado); }
+.ml-kpis b { font-size: 18px; }
+.ml-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.ml-botoes .botao-sec { min-height: 34px; padding: 4px 10px; font-size: 13px; display: inline-flex; align-items: center; text-decoration: none; }
