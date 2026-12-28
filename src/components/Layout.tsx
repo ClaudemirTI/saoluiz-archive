@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Marca from './Marca'
 import Sino from './Sino'
 import { AvisoDesfazer, MenuDesfazer } from './Desfazer'
+import { AvisosLogin, SaidaPorInatividade } from './AvisosLogin'
 import { useAuth } from '../auth'
 import { NOME_PAPEL, supabase, type Papel } from '../supabase'
 import { AREAS, GRUPOS } from '../areas'
@@ -103,6 +104,8 @@ export default function Layout() {
         </div>
       </aside>
       <AvisoDesfazer />
+      <AvisosLogin />
+      <SaidaPorInatividade />
       <main className="conteudo">
         {simulando && (
           <div className="aviso aviso-ok" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>

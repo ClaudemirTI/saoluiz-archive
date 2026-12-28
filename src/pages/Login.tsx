@@ -4,6 +4,7 @@ import Marca from '../components/Marca'
 import { supabase } from '../supabase'
 import { mascaraCpf, soDigitos } from '../cpf'
 import { useAuth } from '../auth'
+import { marcarLoginFeito, CHAVE_SAIU, INATIVO_MIN } from '../components/AvisosLogin'
 
 const ERRO_PADRAO = 'CPF ou senha incorretos, ou cadastro ainda não aprovado.'
 
@@ -18,6 +19,7 @@ export default function Login() {
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [saiuInativo] = useState(() => { try { return localStorage.getItem(CHAVE_SAIU) === '1' } catch { return false } })
 
   if (usuario) return <Navigate to={destino} replace />
 
@@ -48,6 +50,7 @@ export default function Login() {
       refresh_token: data.refresh_token,
     })
     if (erroSessao) setErro(ERRO_PADRAO)
+    else marcarLoginFeito()
     setEnviando(false)
   }
 
@@ -81,6 +84,7 @@ export default function Login() {
               onChange={(e) => setSenha(e.target.value)}
             />
           </div>
+          {saiuInativo && !erro && <div className="aviso" role="status">⏳ Você saiu porque ficou {INATIVO_MIN} minutos sem usar o portal. Entre de novo para continuar.</div>}
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
           <button className="botao" type="submit" disabled={enviando}>
             {enviando ? 'Entrando…' : 'Entrar'}
