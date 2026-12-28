@@ -376,13 +376,11 @@ function FormEquip({ equips, filiais, setores, atual, reserva, filialPadrao, fec
         </div>
       )}
       {equips && !temPerifericos && (
-        <div className="form-linha">
-          <div className="campo"><label htmlFor="fe-lig">🔌 Ligado a (periférico de um PDV, computador…)</label>
-            <select id="fe-lig" value={ligado} onChange={(e) => setLigado(e.target.value)}>
-              <option value="">Não é periférico</option>
-              {principais.map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {filiais.find((fi) => fi.id === x.filial_id)?.codigo ?? ''}</option>)}
-            </select></div>
-          {ligado && <p className="kpi-nota" style={{ alignSelf: 'center' }}>Ele vai para a mesma loja e setor do equipamento escolhido. Continua com ficha, chamados e despesas próprios.</p>}
+        <div style={{ display: 'grid', gap: 8 }}>
+          <EscolherEquip id="fe-lig" rotulo="🔌 Ligado a (é periférico de um PDV, computador…?)" opcoes={principais} valor={ligado} onChange={setLigado} permitirNenhum="Não é periférico"
+            nomeFilial={Object.fromEntries(filiais.map((x) => [x.id, `${x.codigo} · ${x.nome}`]))} nomeSetor={Object.fromEntries(setores.map((x) => [x.id, x.nome]))}
+            filialPreferida={f.filial_id ? Number(f.filial_id) : atual?.filial_id ?? null} setorPreferido={f.setor_id ? Number(f.setor_id) : atual?.setor_id ?? null} />
+          {ligado && <p className="kpi-nota" style={{ margin: 0 }}>Ele vai para a mesma loja e setor do equipamento escolhido. Continua com ficha, chamados e despesas próprios.</p>}
         </div>
       )}
       <div className="form-linha">
@@ -470,7 +468,7 @@ function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gere
 
       {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
       <div className="cartao"><GaleriaFotos equipamento={e.id} podeEnviar={gerenciar} /></div>
-      <LigacaoFicha e={e} equips={equips} gerenciar={gerenciar} simulando={simulando} gastoProprio={total + totalSupr} nomeFilial={nomeFilial} abrir={abrir} feito={() => { recarregar(); carregar() }} />
+      <LigacaoFicha e={e} equips={equips} gerenciar={gerenciar} simulando={simulando} gastoProprio={total + totalSupr} nomeFilial={nomeFilial} nomeSetor={nomeSetor} abrir={abrir} feito={() => { recarregar(); carregar() }} />
       <PecasFicha equipamento={e.id} gerenciar={gerenciar} />
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
@@ -578,9 +576,63 @@ function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gere
   )
 }
 
+// ---------- Escolher equipamento com detalhes (evita ligar no errado) ----------
+function EscolherEquip({ id, opcoes, valor, onChange, nomeFilial, nomeSetor, filialPreferida, setorPreferido, tipoPreferido, rotulo, permitirNenhum }: {
+  id: string; opcoes: Equip[]; valor: string; onChange: (v: string) => void; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>
+  filialPreferida?: number | null; setorPreferido?: number | null; tipoPreferido?: string; rotulo: string; permitirNenhum?: string
+}) {
+  const [busca, setBusca] = useState('')
+  const [tipo, setTipo] = useState('')
+  const [soLoja, setSoLoja] = useState(filialPreferida != null)
+  const sel = opcoes.find((x) => String(x.id) === valor)
+  const tipos = [...new Set(opcoes.map((x) => x.tipo))].sort((a, b) => (TIPOS[a]?.nome ?? a).localeCompare(TIPOS[b]?.nome ?? b))
+  const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const q = norm(busca.trim())
+  const vis = opcoes.filter((x) => (!soLoja || filialPreferida == null || x.filial_id === filialPreferida) && (!tipo || x.tipo === tipo)
+    && (!q || norm([x.plaqueta, x.marca, x.modelo, x.numero_serie, x.responsavel, x.ip, x.descricao, x.observacao, TIPOS[x.tipo]?.nome, nomeSetor[x.setor_id ?? -1], nomeFilial[x.filial_id]].filter(Boolean).join(' ')).includes(q)))
+    .sort((a, b) => Number(String(b.id) === valor) - Number(String(a.id) === valor)
+      || Number(b.setor_id === setorPreferido && setorPreferido != null) - Number(a.setor_id === setorPreferido && setorPreferido != null)
+      || Number(b.tipo === tipoPreferido) - Number(a.tipo === tipoPreferido) || a.plaqueta.localeCompare(b.plaqueta))
+  const detalhe = (x: Equip) => (
+    <>
+      <span className="esc-linha1"><span aria-hidden="true">{TIPOS[x.tipo]?.icone ?? '📦'}</span> <strong>{x.plaqueta}</strong> · {TIPOS[x.tipo]?.nome ?? x.tipo}</span>
+      <span className="esc-linha2">{[x.marca, x.modelo].filter(Boolean).join(' ') || <em className="kpi-nota">sem marca/modelo</em>}</span>
+      <span className="kpi-nota">📍 {nomeFilial[x.filial_id] ?? '—'} · {x.setor_id ? nomeSetor[x.setor_id] ?? 'setor ?' : 'sem setor'} · {SITUACAO[x.situacao]?.nome ?? x.situacao}{x.responsavel ? ` · 👤 ${x.responsavel}` : ''}</span>
+      {(x.numero_serie || x.ip || x.descricao) && <span className="kpi-nota">{[x.numero_serie && `série ${x.numero_serie}`, x.ip && `IP ${x.ip}`, x.descricao].filter(Boolean).join(' · ')}</span>}
+    </>
+  )
+  return (
+    <div className="esc-equip">
+      <span className="esc-rotulo" id={`${id}-rot`}>{rotulo}</span>
+      {sel && <div className="esc-escolhido" aria-live="polite"><span className="kpi-nota">Escolhido:</span>{detalhe(sel)}</div>}
+      <div className="esc-filtros">
+        <input aria-label="Buscar" placeholder="Buscar: plaqueta, modelo, série, responsável, setor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <select aria-label="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+          <option value="">Todos os tipos</option>
+          {tipos.map((t) => <option key={t} value={t}>{TIPOS[t]?.icone} {TIPOS[t]?.nome ?? t}</option>)}
+        </select>
+        {filialPreferida != null && <label className="esc-check"><input type="checkbox" checked={soLoja} onChange={(e) => setSoLoja(e.target.checked)} /> Só desta loja</label>}
+      </div>
+      <div className="esc-lista" role="radiogroup" aria-labelledby={`${id}-rot`}>
+        {permitirNenhum && (
+          <label className={`esc-opcao${valor === '' ? ' sel' : ''}`}><input type="radio" name={id} checked={valor === ''} onChange={() => onChange('')} /><span className="esc-txt"><strong>{permitirNenhum}</strong></span></label>
+        )}
+        {vis.length === 0 && <p className="kpi-nota" style={{ margin: 8 }}>Nada encontrado{soLoja ? ' nesta loja — desmarque "Só desta loja"' : ''}.</p>}
+        {vis.slice(0, 80).map((x) => (
+          <label key={x.id} className={`esc-opcao${String(x.id) === valor ? ' sel' : ''}`}>
+            <input type="radio" name={id} checked={String(x.id) === valor} onChange={() => onChange(String(x.id))} />
+            <span className="esc-txt">{detalhe(x)}</span>
+          </label>
+        ))}
+        {vis.length > 80 && <p className="kpi-nota" style={{ margin: 8 }}>Mostrando 80 de {vis.length}. Use a busca para achar.</p>}
+      </div>
+    </div>
+  )
+}
+
 // ---------- Periféricos: equipamento ligado a outro (impressora, leitor, balança → PDV) ----------
-function LigacaoFicha({ e, equips, gerenciar, simulando, gastoProprio, nomeFilial, abrir, feito }: {
-  e: Equip; equips: Equip[]; gerenciar: boolean; simulando: boolean; gastoProprio: number; nomeFilial: Record<number, string>; abrir: (p: string) => void; feito: () => void
+function LigacaoFicha({ e, equips, gerenciar, simulando, gastoProprio, nomeFilial, nomeSetor, abrir, feito }: {
+  e: Equip; equips: Equip[]; gerenciar: boolean; simulando: boolean; gastoProprio: number; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; abrir: (p: string) => void; feito: () => void
 }) {
   const filhos = equips.filter((x) => x.ligado_a === e.id)
   const pai = e.ligado_a ? equips.find((x) => x.id === e.ligado_a) : undefined
@@ -682,15 +734,12 @@ function LigacaoFicha({ e, equips, gerenciar, simulando, gastoProprio, nomeFilia
       {erro && !janela && <div className="aviso aviso-erro" role="alert">{erro}</div>}
 
       {janela === 'ligar' && (
-        <Janela fechar={() => abrirJanela('')} rotulo="Ligar periférico" largura={620}>
+        <Janela fechar={() => abrirJanela('')} rotulo="Ligar periférico" largura={820}>
           <form className="cartao form" noValidate onSubmit={(ev) => { ev.preventDefault(); if (!escolha) { setErro('Escolha o equipamento.'); return } rodar(() => supabase.rpc('ti_ligar_equipamento', { p_id: Number(escolha), p_pai: e.id, p_levar_local: levar })) }}>
             <h3>🔌 Ligar periférico a {e.plaqueta}</h3>
-            <div className="campo"><label htmlFor="lg-eq">Equipamento (já cadastrado no patrimônio)</label>
-              <select id="lg-eq" value={escolha} onChange={(x) => { setEscolha(x.target.value); setErro('') }}>
-                <option value="">Escolha…</option>
-                <optgroup label={`Nesta loja (${nomeFilial[e.filial_id] ?? ''})`}>{livres.filter((x) => x.filial_id === e.filial_id).map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {SITUACAO[x.situacao]?.nome}</option>)}</optgroup>
-                <optgroup label="Outras lojas / TI">{livres.filter((x) => x.filial_id !== e.filial_id).map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {nomeFilial[x.filial_id] ?? ''}</option>)}</optgroup>
-              </select></div>
+            <EscolherEquip id="lg-eq" rotulo="Qual equipamento vai ser periférico (já cadastrado no patrimônio)?" opcoes={livres} valor={escolha} onChange={(v) => { setEscolha(v); setErro('') }}
+              nomeFilial={nomeFilial} nomeSetor={nomeSetor} filialPreferida={e.filial_id} setorPreferido={e.setor_id} />
+            {escolha && <p className="aviso" style={{ margin: 0 }}>Vai ligar <strong>{rotuloEq(livres.find((x) => String(x.id) === escolha)!)}</strong> ao <strong>{rotuloEq(e)}</strong>.</p>}
             <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={levar} onChange={(x) => setLevar(x.target.checked)} /> Trazer para a mesma loja e setor deste equipamento</label>
             <p className="kpi-nota" style={{ margin: 0 }}>Não achou? Cadastre o periférico em "+ Adicionar equipamento" e escolha este equipamento no campo "Ligado a".</p>
             {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
@@ -699,15 +748,12 @@ function LigacaoFicha({ e, equips, gerenciar, simulando, gastoProprio, nomeFilia
         </Janela>
       )}
       {trocando && (
-        <Janela fechar={() => abrirJanela('')} rotulo="Trocar por reserva" largura={620}>
+        <Janela fechar={() => abrirJanela('')} rotulo="Trocar por reserva" largura={820}>
           <form className="cartao form" noValidate onSubmit={(ev) => { ev.preventDefault(); if (!escolha) { setErro('Escolha o equipamento que vai entrar no lugar.'); return } rodar(() => supabase.rpc('ti_trocar_periferico', { p_atual: trocando.id, p_reserva: Number(escolha), p_motivo: motivo })) }}>
             <h3>⇄ Trocar {rotuloEq(trocando)}</h3>
             <p className="kpi-nota" style={{ margin: 0 }}>O que entrar fica ligado a {e.plaqueta}, na mesma loja e setor, como "Em uso". O atual é desligado e fica marcado como "estava em {e.plaqueta}" — dá para voltar depois pela ficha dele.</p>
-            <div className="campo"><label htmlFor="tr-eq">Entra no lugar</label>
-              <select id="tr-eq" value={escolha} onChange={(x) => { setEscolha(x.target.value); setErro('') }}>
-                <option value="">Escolha…</option>
-                {reservas.map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {SITUACAO[x.situacao]?.nome} · {nomeFilial[x.filial_id] ?? ''}</option>)}
-              </select></div>
+            <EscolherEquip id="tr-eq" rotulo="O que entra no lugar?" opcoes={reservas} valor={escolha} onChange={(v) => { setEscolha(v); setErro('') }}
+              nomeFilial={nomeFilial} nomeSetor={nomeSetor} tipoPreferido={trocando.tipo} />
             <div className="campo"><label htmlFor="tr-mot">Motivo (opcional)</label><input id="tr-mot" placeholder="Ex.: impressora foi para o conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
             {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
             <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Trocar'}</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => abrirJanela('')}>Cancelar</button></div>
