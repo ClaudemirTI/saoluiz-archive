@@ -3,9 +3,9 @@ import { supabase } from '../supabase'
 import { cnpjValido, limparCnpj, mascaraCnpj } from '../cpf'
 import Janela from '../components/Janela'
 
-interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean; participa_hort: boolean }
-type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string; participa_hort: boolean }
-const VAZIO: Form = { codigo: '', nome: '', cnpj: '', razao_social: '', cidade: '', participa_hort: true }
+interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean; participa_hort: boolean; logo: string }
+type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string; participa_hort: boolean; logo: string }
+const VAZIO: Form = { codigo: '', nome: '', cnpj: '', razao_social: '', cidade: '', participa_hort: true, logo: 'bomdia' }
 
 export default function Filiais() {
   const [lista, setLista] = useState<Filial[]>([])
@@ -14,7 +14,7 @@ export default function Filiais() {
   const [erro, setErro] = useState('')
 
   async function carregar() {
-    const { data } = await supabase.from('filiais').select('id, codigo, nome, cnpj, razao_social, cidade, ativa, participa_hort').order('codigo')
+    const { data } = await supabase.from('filiais').select('id, codigo, nome, cnpj, razao_social, cidade, ativa, participa_hort, logo').order('codigo')
     setLista((data as Filial[]) ?? [])
     setCarregando(false)
   }
@@ -33,6 +33,7 @@ export default function Filiais() {
       cnpj: cnpj || null,
       razao_social: form.razao_social.trim() || null,
       participa_hort: form.participa_hort,
+      logo: form.logo,
     }
     if (!dados.codigo || dados.nome.length < 2 || dados.cidade.length < 2) { setErro('Preencha código, nome e cidade.'); return }
     if (cnpj && !cnpjValido(cnpj)) { setErro('CNPJ inválido. Confira os números (ou deixe em branco).'); return }
@@ -97,6 +98,11 @@ export default function Filiais() {
               <label htmlFor="f-razao">Razão social (opcional)</label>
               <input id="f-razao" value={form.razao_social} onChange={(e) => setForm({ ...form, razao_social: e.target.value })} />
             </div>
+            <div className="campo"><label htmlFor="fl-logo">Logo no mapa</label>
+              <select id="fl-logo" value={form.logo} onChange={(e) => setForm({ ...form, logo: e.target.value })}>
+                <option value="bomdia">Bom Dia Supermercados</option><option value="atacadista">São Luiz Atacadista</option>
+                <option value="utilidades">São Luiz Utilidades</option><option value="cd">📦 CD (sem logo)</option><option value="nenhuma">Sem logo</option>
+              </select></div>
             <label className="checkbox"><input type="checkbox" checked={form.participa_hort} onChange={(e) => setForm({ ...form, participa_hort: e.target.checked })} /> Participa do HORT</label>
           </div>
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
@@ -129,7 +135,7 @@ export default function Filiais() {
                 <td>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button className="botao-sec" type="button" onClick={() => {
-                      setForm({ id: f.id, codigo: f.codigo, nome: f.nome, cidade: f.cidade, cnpj: f.cnpj ? mascaraCnpj(f.cnpj) : '', razao_social: f.razao_social ?? '', participa_hort: f.participa_hort })
+                      setForm({ id: f.id, codigo: f.codigo, nome: f.nome, cidade: f.cidade, cnpj: f.cnpj ? mascaraCnpj(f.cnpj) : '', razao_social: f.razao_social ?? '', participa_hort: f.participa_hort, logo: f.logo ?? 'bomdia' })
                       setErro('')
                     }}>Editar</button>
                     <button className={`botao-sec${f.ativa ? ' botao-perigo' : ''}`} type="button" onClick={() => alternar(f)}>

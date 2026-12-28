@@ -11,13 +11,24 @@ import { useAuth } from '../auth'
 
 interface Loja {
   id: number; codigo: string; nome: string; cidade: string | null; endereco: string | null; telefone: string | null
-  latitude: number | null; longitude: number | null; local_aproximado: boolean
+  latitude: number | null; longitude: number | null; local_aproximado: boolean; logo: string
 }
 interface Numeros { chamados?: number; alerta?: boolean; equipamentos?: number; colaboradores?: number }
 const ABERTOS = ['aberto', 'em_andamento', 'aguardando']
 const ZOOM_LOJAS = 13
 const temLocal = (l: Loja) => l.latitude != null && l.longitude != null
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const LOGO: Record<string, { src: string; larga: boolean; nome: string }> = {
+  bomdia: { src: '/marcas/bomdia.png', larga: false, nome: 'Bom Dia Supermercados' },
+  atacadista: { src: '/marcas/atacadista.png', larga: true, nome: 'São Luiz Atacadista' },
+  utilidades: { src: '/marcas/utilidades.png', larga: true, nome: 'São Luiz Utilidades' },
+}
+// pino da loja: mini logo da bandeira + selinho com o código; CD/sem logo fica o pino redondo com o código
+function pinLoja(l: { codigo: string; logo: string }, sel: boolean, alerta: boolean) {
+  const lg = LOGO[l.logo]
+  if (!lg) return `<div class="ml-pin ml-loja${alerta ? ' alerta' : ''}${sel ? ' sel' : ''}"><b>${l.logo === 'cd' ? '📦' : ''}${l.codigo}</b></div>`
+  return `<div class="ml-marca${lg.larga ? ' larga' : ''}${alerta ? ' alerta' : ''}${sel ? ' sel' : ''}"><img src="${lg.src}" alt="" /><b class="ml-cod">${l.codigo}</b></div>`
+}
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 async function geocodificar(l: Loja): Promise<{ lat: number; lng: number; aprox: boolean } | null> {
@@ -57,7 +68,7 @@ export default function MapaLojas() {
   const [escuro, setEscuro] = useState(false)
 
   const carregar = async () => {
-    const { data } = await supabase.from('filiais').select('id, codigo, nome, cidade, endereco, telefone, latitude, longitude, local_aproximado').eq('ativa', true).order('codigo')
+    const { data } = await supabase.from('filiais').select('id, codigo, nome, cidade, endereco, telefone, latitude, longitude, local_aproximado, logo').eq('ativa', true).order('codigo')
     setLojas((data as Loja[]) ?? [])
   }
   useEffect(() => { carregar() }, [])
@@ -173,13 +184,15 @@ export default function MapaLojas() {
         const lat = pts.reduce((t, l) => t + l.latitude!, 0) / pts.length, lng = pts.reduce((t, l) => t + l.longitude!, 0) / pts.length
         const alerta = ls.some((l) => nums[l.id]?.alerta)
         const icone = L.divIcon({ className: 'ml-icone', iconSize: [0, 0],
-          html: `<div class="ml-pin ml-cidade${alerta ? ' alerta' : ''}${cidade === c ? ' sel' : ''}"><b>${ls.length}</b></div><span class="ml-rotulo">${esc(c)}</span>` })
+          html: ls.length === 1
+            ? `${pinLoja(ls[0], cidade === c, alerta)}<span class="ml-rotulo">${esc(c)}</span>`
+            : `<div class="ml-pin ml-cidade${alerta ? ' alerta' : ''}${cidade === c ? ' sel' : ''}"><b>${ls.length}</b></div><span class="ml-rotulo">${esc(c)} · ${ls.length} lojas</span>` })
         L.marker([lat, lng], { icon: icone, title: `${c}: ${ls.length} loja(s)`, keyboard: true }).on('click', () => abrirCidade(c)).addTo(g)
       }
     } else {
       for (const l of comLocal) {
         const icone = L.divIcon({ className: 'ml-icone', iconSize: [0, 0],
-          html: `<div class="ml-pin ml-loja${nums[l.id]?.alerta ? ' alerta' : ''}${lojaSel === l.id ? ' sel' : ''}"><b>${esc(l.codigo)}</b></div><span class="ml-rotulo">${esc(l.nome)}</span>` })
+          html: `${pinLoja({ codigo: esc(l.codigo), logo: l.logo }, lojaSel === l.id, !!nums[l.id]?.alerta)}<span class="ml-rotulo">${esc(l.nome)}</span>` })
         L.marker([l.latitude!, l.longitude!], { icon: icone, title: `${l.codigo} · ${l.nome}`, keyboard: true }).on('click', () => abrirLoja(l)).addTo(g)
       }
     }
@@ -229,6 +242,7 @@ export default function MapaLojas() {
                 <li key={c}><button type="button" onClick={() => abrirCidade(c)}>
                   <span className={`ml-bolinha${ls.some((l) => n(l.id).alerta) ? ' alerta' : ''}`}>{ls.length}</span>
                   <span style={{ flex: 1, textAlign: 'left' }}>{c}</span>
+                  {[...new Set(ls.map((l) => l.logo))].filter((g) => LOGO[g]).map((g) => <img key={g} className={`ml-mini${LOGO[g].larga ? ' larga' : ''}`} src={LOGO[g].src} alt={LOGO[g].nome} />)}
                   <span className="kpi-nota">{ls.map((l) => l.codigo).join(', ')}</span>
                 </button></li>
               ))}
@@ -242,7 +256,10 @@ export default function MapaLojas() {
               const x = n(l.id)
               return (
                 <div key={l.id} className={`ml-loja-cartao${lojaSel === l.id ? ' sel' : ''}`}>
-                  <button type="button" className="ml-loja-titulo" onClick={() => abrirLoja(l)}><strong>{l.codigo}</strong> · {l.nome}</button>
+                  <button type="button" className="ml-loja-titulo" onClick={() => abrirLoja(l)}>
+                    {LOGO[l.logo] && <img className={`ml-mini${LOGO[l.logo].larga ? ' larga' : ''}`} src={LOGO[l.logo].src} alt={LOGO[l.logo].nome} />}
+                    <span><strong>{l.codigo}</strong> · {l.nome}</span>
+                  </button>
                   {l.endereco && <span className="kpi-nota">{l.endereco}{l.telefone ? ` · ${l.telefone}` : ''}</span>}
                   {!temLocal(l) && <span className="kpi-nota">Ainda sem local no mapa.</span>}
                   {temLocal(l) && l.local_aproximado && <span className="kpi-nota" style={{ color: 'var(--alerta)' }}>Local aproximado (centro da cidade){master ? ' · ajuste no mapa' : ''}</span>}

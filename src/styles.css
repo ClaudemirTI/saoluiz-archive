@@ -738,7 +738,7 @@ tr + tr td { border-top: 1px solid var(--borda); }
   font-weight: 800; cursor: pointer; transition: transform .15s; }
 .ml-pin:hover { transform: translate(-50%, -50%) scale(1.12); }
 .ml-cidade { width: 40px; height: 40px; font-size: 16px; }
-.ml-loja { width: 38px; height: 38px; font-size: 13px; border-radius: 50% 50% 50% 6px; }
+.ml-loja { min-width: 38px; width: auto; padding: 0 7px; height: 38px; font-size: 13px; border-radius: 19px 19px 19px 6px; }
 .ml-pin.sel { outline: 4px solid color-mix(in srgb, var(--acento) 35%, transparent); }
 .ml-pin.alerta { background: var(--alerta); box-shadow: 0 2px 10px color-mix(in srgb, var(--alerta) 45%, transparent); }
 .ml-novo { width: 40px; height: 40px; background: var(--cartao); border-color: var(--acento); font-size: 18px; }
@@ -810,3 +810,17 @@ body.com-janela { overflow: hidden; }
 .esc-linha1 { font-size: 15px; }
 .esc-linha2 { font-size: 14px; }
 .filial-aberta { display: flex !important; flex-direction: row; align-items: center; gap: 14px; flex-wrap: wrap; border-color: var(--acento); }
+.ml-marca { position: absolute; transform: translate(-50%, -50%); background: #fff; border: 3px solid var(--cartao); border-radius: 12px; cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .35); transition: transform .15s; line-height: 0; }
+.ml-marca:hover { transform: translate(-50%, -50%) scale(1.1); }
+.ml-marca img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; display: block; }
+.ml-marca.larga img { width: 104px; height: auto; border-radius: 7px; }
+.ml-marca.sel { border-color: var(--acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acento) 40%, transparent), 0 3px 12px rgba(0, 0, 0, .35); }
+.ml-marca.alerta { border-color: var(--alerta); box-shadow: 0 0 0 4px color-mix(in srgb, var(--alerta) 45%, transparent), 0 3px 12px rgba(0, 0, 0, .35); }
+.ml-cod { position: absolute; top: -10px; right: -12px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--acento); color: var(--sobre-acento); font-size: 11px; font-weight: 800; line-height: 1; border: 2px solid var(--cartao); }
+.ml-marca.alerta .ml-cod { background: var(--alerta); }
+.ml-marca + .ml-rotulo { top: 34px; }
+.ml-mini { height: 26px; width: 26px; object-fit: cover; border-radius: 6px; flex: none; vertical-align: middle; border: 1px solid var(--borda); background: #fff; }
+.ml-mini.larga { width: auto; max-width: 84px; object-fit: contain; }
+.ml-loja-titulo { display: flex; align-items: center; gap: 8px; }
