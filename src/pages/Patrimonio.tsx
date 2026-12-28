@@ -326,6 +326,11 @@ function FormEquip({ equips, filiais, setores, atual, reserva, filialPadrao, fec
     }
     setSalvando(false)
     if (error) { setErro(error.code === '23505' ? 'Já existe um equipamento com essa plaqueta.' : 'Não foi possível salvar.'); return }
+    // edição: filial/setor lançados errado são corrigidos aqui (fica no histórico como "Correção do cadastro"; periféricos acompanham)
+    if (atual && (Number(f.filial_id) !== atual.filial_id || (f.setor_id ? Number(f.setor_id) : null) !== atual.setor_id)) {
+      const { error: eMov } = await supabase.rpc('ti_mover_equipamento', { p_id: atual.id, p_filial: Number(f.filial_id), p_setor: atual.situacao === 'reserva' ? atual.setor_id : f.setor_id ? Number(f.setor_id) : null, p_situacao: null, p_motivo: 'Correção do cadastro', p_terceiro: null, p_levar_perifericos: true })
+      if (eMov) { setErro('Dados salvos, mas não foi possível corrigir a filial/setor.'); return }
+    }
     if (equips && !temPerifericos && ligado !== (atual?.ligado_a ? String(atual.ligado_a) : '')) {
       const { error: eLig } = await supabase.rpc('ti_ligar_equipamento', { p_id: (r.data as { id: number }).id, p_pai: ligado ? Number(ligado) : null, p_levar_local: true })
       if (eLig) { setErro(`Equipamento salvo, mas não foi possível ligar: ${eLig.message}`); return }
@@ -360,11 +365,11 @@ function FormEquip({ equips, filiais, setores, atual, reserva, filialPadrao, fec
           {campo('inmetro_validade', 'Validade da verificação', { type: 'date' }, true)}
         </div>
       )}
-      {!atual && (
+      {(
         <div className="form-linha">
-          <div className="campo"><label htmlFor="fe-fil">{reserva ? 'Filial onde fica guardado' : 'Filial'}</label>
+          <div className="campo"><label htmlFor="fe-fil">{reserva && !atual ? 'Filial onde fica guardado' : 'Filial'}</label>
             <select id="fe-fil" value={f.filial_id} onChange={(e) => setF({ ...f, filial_id: e.target.value })}><option value="">Escolha…</option>{filiais.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}</select></div>
-          {reserva ? <div className="campo"><label>Setor</label><input value="TI (Estoque TI)" disabled /></div> : (
+          {(reserva && !atual) || atual?.situacao === 'reserva' ? <div className="campo"><label>Setor</label><input value="TI (Estoque TI)" disabled /></div> : (
           <div className="campo"><label htmlFor="fe-set">Setor</label>
             <select id="fe-set" value={f.setor_id} onChange={(e) => setF({ ...f, setor_id: e.target.value })}><option value="">Sem setor</option>{setores.filter((s) => s.ativo).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>)}
           {campo('responsavel', 'Responsável (opcional)')}
@@ -380,7 +385,6 @@ function FormEquip({ equips, filiais, setores, atual, reserva, filialPadrao, fec
           {ligado && <p className="kpi-nota" style={{ alignSelf: 'center' }}>Ele vai para a mesma loja e setor do equipamento escolhido. Continua com ficha, chamados e despesas próprios.</p>}
         </div>
       )}
-      {atual && <div className="form-linha">{campo('responsavel', 'Responsável (opcional)')}<p className="kpi-nota" style={{ alignSelf: 'center' }}>Para mudar filial, setor ou situação use "Mover / situação" (fica no histórico).</p></div>}
       <div className="form-linha">
         {campo('compra_data', 'Data da compra', { type: 'date' }, true)}
         {campo('compra_valor', 'Valor (R$)', { inputMode: 'decimal' }, true)}
