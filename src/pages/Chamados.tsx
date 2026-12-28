@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Janela from '../components/Janela'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
@@ -68,7 +69,6 @@ export default function Chamados() {
   const [carregando, setCarregando] = useState(true)
   const [novo, setNovo] = useState(false)
   const [aberto, setAberto] = useState<number | null>(null)
-  useEffect(() => { if (aberto && window.innerWidth < 700) setTimeout(() => document.getElementById('detalhe-chamado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }, [aberto])
   const [busca, setBusca] = useSearchParams()
   const [equips, setEquips] = useState<Record<number, EquipResumo>>({})
   const [setores, setSetores] = useState<Setor[]>([])
@@ -153,7 +153,7 @@ export default function Chamados() {
         <button className="botao" type="button" onClick={() => { setNovo(!novo); setEquipNovo(null) }}>{novo ? 'Fechar' : '+ Abrir chamado'}</button>
       </div>
 
-      {novo && <NovoChamado filiais={filiais} setores={setores} equipe={equipe} lotacoes={filiais.filter((f) => lotacoes.includes(f.id))} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} />}
+      {novo && <Janela fechar={() => { setNovo(false); setEquipNovo(null) }} rotulo="Abrir chamado" largura={820}><NovoChamado filiais={filiais} setores={setores} equipe={equipe} lotacoes={filiais.filter((f) => lotacoes.includes(f.id))} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} /></Janela>}
 
       <div className="tabela-box so-tela-grande">
         <table>
@@ -204,8 +204,8 @@ export default function Chamados() {
         ))}
       </ul>
 
-      <div id="detalhe-chamado" />
       {aberto && lista.find((c) => c.id === aberto) && (
+        <Janela fechar={() => setAberto(null)} rotulo={`Chamado ${aberto}`} largura={920} semX>
         <Detalhe
           chamado={lista.find((c) => c.id === aberto)!}
           equipe={equipe}
@@ -218,6 +218,7 @@ export default function Chamados() {
           onMudou={carregar}
           onFechar={() => setAberto(null)}
         />
+        </Janela>
       )}
     </>
   )

@@ -10,6 +10,7 @@ import { Lancamentos } from '../hort/Lancamentos'
 
 import { UNIDADE, NOME_UNIDADE, MOTIVO, kg, brl, qtd, dataBR, hojeISO, diasAtras, nomeProduto, casa, numero, reduzirFoto } from '../hort/comum'
 import type { Filial, Saldo, Produto, Estoque, LinhaPainel, Perda } from '../hort/comum'
+import Janela from '../components/Janela'
 
 // ---------- Página ----------
 export default function EstoqueHort() {
@@ -379,6 +380,7 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
       </div>
 
       {edit && (
+        <Janela fechar={() => setEdit(null)} rotulo="Produto" largura={820}>
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{edit.id ? 'Editar produto' : 'Novo produto'}</h3>
           <p>O cadastro vale para todas as filiais. O preço de venda é o do SG e muda com o tempo.</p>
@@ -414,6 +416,7 @@ function Produtos({ produtos, estoque, gerenciar, recarregar }: { produtos: Prod
             <button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => setEdit(null)}>Cancelar</button>
           </div>
         </form>
+              </Janela>
       )}
       {!edit && erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
 

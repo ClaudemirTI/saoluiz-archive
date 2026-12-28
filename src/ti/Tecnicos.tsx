@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
+import Janela from '../components/Janela'
 
 export interface Tecnico {
   id: number; tipo: 'interno' | 'terceiro'; nome: string; empresa: string | null; documento: string | null
@@ -53,6 +54,7 @@ export function Tecnicos() {
       </div>
 
       {f && (
+        <Janela fechar={() => setF(null)} rotulo="Técnico" largura={760}>
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{f.id ? 'Editar' : 'Novo'} técnico</h3>
           <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Tipo">
@@ -68,6 +70,7 @@ export function Tecnicos() {
           {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
           <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={() => setF(null)}>Cancelar</button></div>
         </form>
+              </Janela>
       )}
 
       {tecnicos.length === 0 ? <p className="acessos-nota">Nenhum técnico cadastrado ainda.</p> : (

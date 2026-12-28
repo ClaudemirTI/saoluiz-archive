@@ -8,6 +8,7 @@ import { FolhaTermo, cpfFmt, type Colaborador, type FilialTermo, type EmpresaRH 
 import { linhasDoPdf, lerRelatorio, empresaDoRelatorio, detectarTipo, type ItemLido, type EmpresaLida } from '../rh/relatoriosFolha'
 import { lerEscalaHtml, ehEscalaHtml, type EscalaHtml } from '../rh/escalaHtml'
 import { lerEscalaPdf, ehEscalaPdf } from '../rh/escalaPdf'
+import Janela from '../components/Janela'
 
 // Recursos Humanos: cadastro de colaboradores (importado da folha) e termo aditivo 5x2 preenchido sozinho.
 // pendente: entrou pela escala e ainda não veio nos relatórios da folha (sem matrícula e sem CPF)
@@ -198,8 +199,8 @@ function Colaboradores({ lista, filiais, empresas, recarregar }: { lista: Colabo
         <button type="button" className="botao" onClick={() => setModo('importar')}>📥 Importar planilha</button>
         <button type="button" className="botao-sec" onClick={() => setModo('novo')}>+ Colaborador</button>
       </div>
-      {modo === 'importar' && <Importar filiais={filiais} lista={lista} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} recarregarLista={recarregar} />}
-      {(modo === 'novo' || editando) && <FormColab atual={editando} filiais={filiais} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
+      {modo === 'importar' && <Janela fechar={() => setModo('')} rotulo="Importar arquivo do RH" largura={1000}><Importar filiais={filiais} lista={lista} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} recarregarLista={recarregar} /></Janela>}
+      {(modo === 'novo' || editando) && <Janela fechar={() => setModo('')} rotulo="Colaborador" largura={980}><FormColab atual={editando} filiais={filiais} empresas={empresas} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} /></Janela>}
       <div className="form-linha" style={{ alignItems: 'end' }}>
         <div className="campo"><label htmlFor="rh-busca">Buscar</label><input id="rh-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF, cargo ou setor" /></div>
         <div className="campo"><label htmlFor="rh-loja">Loja</label>
@@ -665,7 +666,7 @@ function Termo({ lista, filiais, empresas, recarregar }: { lista: Colaborador[];
         </div>
         {vis.some(pendente) && <p className="kpi-nota">⏳ {vis.filter(pendente).length} pendente(s) não entram na impressão: falta matrícula e CPF (vêm dos relatórios da folha).</p>}
       </section>
-      {horario === 'lote' && <FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} />}
+      {horario === 'lote' && <Janela fechar={() => setHorario(null)} rotulo="Turno e dias" largura={820}><FormHorario filiais={filiais} empresas={empresas} titulo={`🕒 Turno e dias para ${vis.length} colaborador(es)${setor ? ` · setor ${setor === '__sem' ? 'sem setor' : setor}` : ''}${cargo ? ` · ${cargo}` : ''}`} lote={vis} fechar={() => setHorario(null)} feito={() => { setHorario(null); recarregar() }} /></Janela>}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {vis.map((c) => (
           <li key={c.id} className="linha-tom" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

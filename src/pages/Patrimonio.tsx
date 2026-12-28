@@ -14,6 +14,7 @@ import { PecasFicha } from '../ti/Componentes'
 import { LixoEletronico } from '../ti/LixoEletronico'
 import { GaleriaFotos, BotaoFoto, enviarFotoTI } from '../ti/Fotos'
 import { ehSuprimento } from '../ti/suprimento'
+import Janela from '../components/Janela'
 
 // Patrimônio São Luiz · Fase 1: equipamentos com plaqueta e QR, histórico, despesas e chamados ligados.
 interface Filial { id: number; codigo: string; nome: string }
@@ -25,6 +26,7 @@ interface Equip {
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
   terceiro_id: number | null; terceiro_desde: string | null; codigo_publico: string
+  ligado_a: number | null; ligado_anterior: number | null
 }
 interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
 interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
@@ -43,6 +45,7 @@ const SITUACAO: Record<string, { nome: string; tom: string }> = {
   em_uso: { nome: 'Em uso', tom: 'tom-ok' }, reserva: { nome: 'Reserva', tom: '' }, manutencao: { nome: 'Em manutenção', tom: 'tom-espera' }, baixado: { nome: 'Baixado', tom: 'tom-recusa' }, mobilizado: { nome: 'Mobilizado', tom: 'tom-espera' },
 }
 const STATUS_CH: Record<string, string> = { aberto: 'Aberto', em_andamento: 'Em andamento', aguardando: 'Aguardando', resolvido: 'Resolvido', cancelado: 'Cancelado' }
+const rotuloEq = (x: Equip) => `${TIPOS[x.tipo]?.icone ?? '📦'} ${x.plaqueta} · ${[x.marca, x.modelo].filter(Boolean).join(' ') || TIPOS[x.tipo]?.nome}`
 const brl = (n: number) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dataBR = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—')
 const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
@@ -96,7 +99,7 @@ export default function Patrimonio() {
         <div><button type="button" className="botao-sec" onClick={() => abrir(null)}>Voltar à lista</button></div>
       </>
     )
-    return <Ficha e={aberto} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} voltar={() => abrir(null)} recarregar={carregar} />
+    return <Ficha e={aberto} equips={equips} abrir={abrir} filiais={filiais} setores={setores} nomeFilial={nomeFilial} nomeSetor={nomeSetor} gerenciar={gerenciar} voltar={() => abrir(null)} recarregar={carregar} />
   }
 
   const ABAS = gerenciar
@@ -139,7 +142,6 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [situacao, setSituacao] = useState('acervo')
   const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
-  useEffect(() => { if (novo) setTimeout(() => document.getElementById('acao-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }, [novo])
   // itens do TI (setor TI e reservas) ficam fora do acervo das filiais, no cartão próprio "TI"
   const tiSetor = setores.find((x) => x.nome === 'TI')?.id
   const ehTI = (e: Equip) => e.situacao === 'reserva' || (!!tiSetor && e.setor_id === tiSetor)
@@ -208,6 +210,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
         </div>
       )}
       {novo === 'escolher' && (
+        <Janela fechar={() => setNovo('')} rotulo="Adicionar equipamento" largura={560}>
         <div className="cartao" style={{ gap: 10 }}>
           <h3>Adicionar equipamento{verTI ? ' · TI (reserva)' : filial ? ` · ${nomeFilial[Number(filial)]}` : ''}</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -216,10 +219,11 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
             <button type="button" className="botao-sec" onClick={() => setNovo('')}>Cancelar</button>
           </div>
         </div>
+        </Janela>
       )}
-      {novo === 'mao' && <FormEquip filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} />}
-      {novo === 'xml' && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
-      {novo === 'transferir' && <Transferir equips={lista} filiais={filiais} setores={setores} nomeFilial={nomeFilial} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} />}
+      {novo === 'mao' && <Janela fechar={() => setNovo('')} rotulo="Novo equipamento" largura={900}><FormEquip equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} /></Janela>}
+      {novo === 'xml' && <Janela fechar={() => setNovo('')} rotulo="Entrada pelo XML da NF" largura={1000}><EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} /></Janela>}
+      {novo === 'transferir' && <Janela fechar={() => setNovo('')} rotulo="Transferir equipamento" largura={900}><Transferir equips={lista} filiais={filiais} setores={setores} nomeFilial={nomeFilial} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} /></Janela>}
       <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
         <p className="kpi-nota">{equips.length === 0 ? (gerenciar ? 'Nenhum equipamento ainda. Cadastre ou importe uma planilha.' : 'Nenhum equipamento do seu setor cadastrado ainda.') : 'Nada encontrado com esses filtros.'}</p>
@@ -240,6 +244,8 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
                   <strong>{e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome}</strong>
                   <span className="kpi-nota">{TIPOS[e.tipo]?.nome} · {nomeFilial[e.filial_id] ?? '—'}{e.setor_id ? ` · ${nomeSetor[e.setor_id]}` : ''}</span>
                   <span className="tom-texto">{SITUACAO[e.situacao]?.nome}{e.responsavel ? ` · ${e.responsavel}` : ''}</span>
+                  {e.ligado_a && <span className="kpi-nota">🔌 ligado a {(() => { const p = equips.find((x) => x.id === e.ligado_a); return p ? `${TIPOS[p.tipo]?.nome ?? ''} ${p.plaqueta}` : 'outro equipamento' })()}</span>}
+                  {equips.some((x) => x.ligado_a === e.id) && <span className="kpi-nota">🔌 {equips.filter((x) => x.ligado_a === e.id).length} periférico(s)</span>}
                 </span>
               </button>
             </li>
@@ -256,7 +262,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
 
 // ---------- Cadastro / edição ----------
 type FormDados = Record<'plaqueta' | 'tipo' | 'marca' | 'modelo' | 'numero_serie' | 'ip' | 'mac' | 'inmetro_selo' | 'inmetro_validade' | 'descricao' | 'filial_id' | 'setor_id' | 'responsavel' | 'compra_data' | 'compra_valor' | 'compra_nota' | 'fornecedor' | 'garantia_ate' | 'observacao', string>
-function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, salvo }: { filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; filialPadrao?: number; fechar: () => void; salvo: (plaqueta: string) => void }) {
+function FormEquip({ equips, filiais, setores, atual, reserva, filialPadrao, fechar, salvo }: { equips?: Equip[]; filiais: Filial[]; setores: Setor[]; atual?: Equip; reserva?: boolean; filialPadrao?: number; fechar: () => void; salvo: (plaqueta: string) => void }) {
   const ini: FormDados = {
     plaqueta: atual?.plaqueta ?? '', tipo: atual?.tipo ?? 'computador', marca: atual?.marca ?? '', modelo: atual?.modelo ?? '', numero_serie: atual?.numero_serie ?? '', ip: atual?.ip ?? '', mac: atual?.mac ?? '', inmetro_selo: atual?.inmetro_selo ?? '', inmetro_validade: atual?.inmetro_validade ?? '',
     descricao: atual?.descricao ?? '', filial_id: atual ? String(atual.filial_id) : filialPadrao ? String(filialPadrao) : '', setor_id: atual?.setor_id ? String(atual.setor_id) : '', responsavel: atual?.responsavel ?? '',
@@ -267,6 +273,11 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [foto, setFoto] = useState<File | null>(null)
+  // periférico: ligado a um equipamento principal (ex.: impressora → PDV). Só um nível.
+  const [ligado, setLigado] = useState(atual?.ligado_a ? String(atual.ligado_a) : '')
+  const temPerifericos = !!atual && !!equips?.some((x) => x.ligado_a === atual.id)
+  const principais = (equips ?? []).filter((x) => x.id !== atual?.id && !x.ligado_a && x.situacao !== 'baixado' && !['filtro_linha'].includes(x.tipo))
+    .sort((a, b) => Number(b.filial_id === Number(f.filial_id || atual?.filial_id)) - Number(a.filial_id === Number(f.filial_id || atual?.filial_id)) || Number(b.tipo === 'pdv') - Number(a.tipo === 'pdv') || a.plaqueta.localeCompare(b.plaqueta))
   const campo = (k: keyof FormDados, rotulo: string, props: Record<string, unknown> = {}, curto = false) => (
     <div className={`campo${curto ? ' curto' : ''}`}><label htmlFor={`fe-${k}`}>{rotulo}</label>
       <input id={`fe-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} /></div>
@@ -315,6 +326,10 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
     }
     setSalvando(false)
     if (error) { setErro(error.code === '23505' ? 'Já existe um equipamento com essa plaqueta.' : 'Não foi possível salvar.'); return }
+    if (equips && !temPerifericos && ligado !== (atual?.ligado_a ? String(atual.ligado_a) : '')) {
+      const { error: eLig } = await supabase.rpc('ti_ligar_equipamento', { p_id: (r.data as { id: number }).id, p_pai: ligado ? Number(ligado) : null, p_levar_local: true })
+      if (eLig) { setErro(`Equipamento salvo, mas não foi possível ligar: ${eLig.message}`); return }
+    }
     await supabase.rpc('registrar_atividade', { p_aplicacao: 'patrimonio', p_acao: atual ? 'editou_equipamento' : 'cadastrou_equipamento', p_detalhes: { plaqueta } })
     salvo(plaqueta)
   }
@@ -355,6 +370,16 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
           {campo('responsavel', 'Responsável (opcional)')}
         </div>
       )}
+      {equips && !temPerifericos && (
+        <div className="form-linha">
+          <div className="campo"><label htmlFor="fe-lig">🔌 Ligado a (periférico de um PDV, computador…)</label>
+            <select id="fe-lig" value={ligado} onChange={(e) => setLigado(e.target.value)}>
+              <option value="">Não é periférico</option>
+              {principais.map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {filiais.find((fi) => fi.id === x.filial_id)?.codigo ?? ''}</option>)}
+            </select></div>
+          {ligado && <p className="kpi-nota" style={{ alignSelf: 'center' }}>Ele vai para a mesma loja e setor do equipamento escolhido. Continua com ficha, chamados e despesas próprios.</p>}
+        </div>
+      )}
       {atual && <div className="form-linha">{campo('responsavel', 'Responsável (opcional)')}<p className="kpi-nota" style={{ alignSelf: 'center' }}>Para mudar filial, setor ou situação use "Mover / situação" (fica no histórico).</p></div>}
       <div className="form-linha">
         {campo('compra_data', 'Data da compra', { type: 'date' }, true)}
@@ -382,8 +407,8 @@ function FormEquip({ filiais, setores, atual, reserva, filialPadrao, fechar, sal
 // ---------- Ficha do equipamento ----------
 type UsoEstoque = { id: number; quantidade: number; valor_unit: number | null; lancado_em: string; chamado_id: number | null; ti_produtos: { nome: string; categoria: string | null; marca: string | null; modelo: string | null; custo_medio: number | null } | null }
 const DESP_TIPO: Record<string, string> = { peca: 'Peça', servico: 'Serviço', suprimento: 'Suprimento', outro: 'Outro' }
-function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
-  e: Equip; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
+function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
+  e: Equip; equips: Equip[]; abrir: (p: string) => void; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
 }) {
   const { nivel, simulando } = useAuth()
   const navigate = useNavigate()
@@ -435,12 +460,13 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
         {gerenciar && e.situacao !== 'mobilizado' && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'mover' ? '' : 'mover')}>Mover / situação</button>}
         {podeDespesa && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'despesa' ? '' : 'despesa')}>+ Despesa</button>}
       </div>
-      {modo === 'editar' && <FormEquip filiais={filiais} setores={setores} atual={e} fechar={() => setModo('')} salvo={() => { setModo(''); recarregar() }} />}
-      {modo === 'mover' && <Mover e={e} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} />}
-      {modo === 'despesa' && <NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} />}
+      {modo === 'editar' && <Janela fechar={() => setModo('')} rotulo="Editar equipamento" largura={900}><FormEquip equips={equips} filiais={filiais} setores={setores} atual={e} fechar={() => setModo('')} salvo={() => { setModo(''); recarregar() }} /></Janela>}
+      {modo === 'mover' && <Janela fechar={() => setModo('')} rotulo="Mover ou mudar situação" largura={760}><Mover e={e} perifericos={equips.filter((x) => x.ligado_a === e.id).length} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} /></Janela>}
+      {modo === 'despesa' && <Janela fechar={() => setModo('')} rotulo="Nova despesa" largura={760}><NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} /></Janela>}
 
       {e.terceiro_id && <NoTerceiro e={e} gerenciar={gerenciar} simulando={simulando} feito={() => { recarregar(); carregar() }} />}
       <div className="cartao"><GaleriaFotos equipamento={e.id} podeEnviar={gerenciar} /></div>
+      <LigacaoFicha e={e} equips={equips} gerenciar={gerenciar} simulando={simulando} gastoProprio={total + totalSupr} nomeFilial={nomeFilial} abrir={abrir} feito={() => { recarregar(); carregar() }} />
       <PecasFicha equipamento={e.id} gerenciar={gerenciar} />
       {e.situacao === 'mobilizado' && <CoberturaFicha id={e.id} chamado={e.mobilizado_chamado_id} desde={e.mobilizado_em} origem={local(e.origem_filial_id, e.origem_setor_id)} onMudou={() => { recarregar(); carregar() }} />}
 
@@ -535,8 +561,9 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
               <span style={{ flex: '1 1 260px' }}>
                 {m.tipo === 'cadastro' ? <>Cadastrado em <strong>{local(m.para_filial, m.para_setor)}</strong></>
                   : m.tipo === 'movimentacao' ? <>Movido de <strong>{local(m.de_filial, m.de_setor)}</strong> para <strong>{local(m.para_filial, m.para_setor)}</strong></>
+                  : m.tipo === 'vinculo' ? <>🔌 <strong>{m.motivo}</strong></>
                   : <>Situação: <strong>{SITUACAO[m.situacao ?? '']?.nome ?? m.situacao}</strong></>}
-                {m.motivo ? <span className="kpi-nota"> · {m.motivo}</span> : null}
+                {m.motivo && m.tipo !== 'vinculo' ? <span className="kpi-nota"> · {m.motivo}</span> : null}
               </span>
               <span className="kpi-nota">{(m.feito_nome ?? '—').split(' ')[0]} · {quando(m.feito_em)}</span>
             </li>
@@ -547,12 +574,153 @@ function Ficha({ e, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, 
   )
 }
 
-function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; filiais: Filial[]; setores: Setor[]; simulando: boolean; fechar: () => void; feito: () => void }) {
+// ---------- Periféricos: equipamento ligado a outro (impressora, leitor, balança → PDV) ----------
+function LigacaoFicha({ e, equips, gerenciar, simulando, gastoProprio, nomeFilial, abrir, feito }: {
+  e: Equip; equips: Equip[]; gerenciar: boolean; simulando: boolean; gastoProprio: number; nomeFilial: Record<number, string>; abrir: (p: string) => void; feito: () => void
+}) {
+  const filhos = equips.filter((x) => x.ligado_a === e.id)
+  const pai = e.ligado_a ? equips.find((x) => x.id === e.ligado_a) : undefined
+  const anterior = !e.ligado_a && e.ligado_anterior ? equips.find((x) => x.id === e.ligado_anterior) : undefined
+  const [gastos, setGastos] = useState<Record<number, number>>({})
+  const [janela, setJanela] = useState<'' | 'ligar' | number>('')
+  const [escolha, setEscolha] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [levar, setLevar] = useState(true)
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const chaveFilhos = filhos.map((x) => x.id).join(',')
+
+  // gasto de cada periférico (despesas + itens do estoque usados nos chamados dele)
+  useEffect(() => {
+    if (!filhos.length) { setGastos({}); return }
+    const ids = filhos.map((x) => x.id)
+    ;(async () => {
+      const [d, c] = await Promise.all([
+        supabase.from('ti_despesas').select('equipamento_id, valor').in('equipamento_id', ids),
+        supabase.from('chamados').select('id, equipamento_id').in('equipamento_id', ids),
+      ])
+      const g: Record<number, number> = Object.fromEntries(ids.map((i) => [i, 0]))
+      for (const x of (d.data as { equipamento_id: number; valor: number }[]) ?? []) g[x.equipamento_id] += Number(x.valor)
+      const chs = (c.data as { id: number; equipamento_id: number }[]) ?? []
+      if (chs.length) {
+        const u = await supabase.from('ti_produto_movs').select('quantidade, valor_unit, chamado_id, ti_produtos(custo_medio)').eq('tipo', 'saida').in('chamado_id', chs.map((x) => x.id))
+        for (const m of (u.data as unknown as { quantidade: number; valor_unit: number | null; chamado_id: number; ti_produtos: { custo_medio: number | null } | null }[]) ?? []) {
+          const eq = chs.find((x) => x.id === m.chamado_id)?.equipamento_id
+          if (eq != null) g[eq] += Number(m.quantidade) * Number(m.valor_unit ?? m.ti_produtos?.custo_medio ?? 0)
+        }
+      }
+      setGastos(g)
+    })()
+  }, [chaveFilhos]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const abrirJanela = (j: '' | 'ligar' | number) => { setJanela(j); setEscolha(''); setMotivo(''); setErro(''); setLevar(true) }
+  async function rodar(fn: () => PromiseLike<{ error: { message: string } | null }>) {
+    if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return false }
+    setSalvando(true); setErro('')
+    const { error } = await fn()
+    setSalvando(false)
+    if (error) { setErro(error.message || 'Não foi possível salvar.'); return false }
+    abrirJanela(''); feito(); return true
+  }
+  const desligar = (id: number, rot: string) => { if (window.confirm(`Desligar ${rot} deste equipamento?`)) rodar(() => supabase.rpc('ti_ligar_equipamento', { p_id: id, p_pai: null })) }
+
+  // equipamentos que podem virar periférico deste (não ligados a nada e sem periféricos próprios)
+  const livres = equips.filter((x) => x.id !== e.id && !x.ligado_a && x.situacao !== 'baixado' && !equips.some((y) => y.ligado_a === x.id))
+    .sort((a, b) => Number(b.filial_id === e.filial_id) - Number(a.filial_id === e.filial_id) || a.plaqueta.localeCompare(b.plaqueta))
+  const trocando = typeof janela === 'number' ? filhos.find((x) => x.id === janela) : undefined
+  const reservas = trocando ? equips.filter((x) => x.id !== trocando.id && x.id !== e.id && !x.ligado_a && ['reserva', 'em_uso'].includes(x.situacao) && !equips.some((y) => y.ligado_a === x.id))
+    .sort((a, b) => Number(b.tipo === trocando.tipo) - Number(a.tipo === trocando.tipo) || Number(b.situacao === 'reserva') - Number(a.situacao === 'reserva') || a.plaqueta.localeCompare(b.plaqueta)) : []
+  const gastoFilhos = filhos.reduce((t, x) => t + (gastos[x.id] ?? 0), 0)
+
+  // este equipamento É um periférico
+  if (pai || anterior) return (
+    <section className="cartao linha-tom" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 22 }} aria-hidden="true">🔌</span>
+      {pai ? (
+        <span style={{ flex: 1 }}>Periférico de <button type="button" className="link-linha" onClick={() => abrir(pai.plaqueta)}><strong>{rotuloEq(pai)}</strong></button> <span className="kpi-nota">· {nomeFilial[pai.filial_id] ?? ''}</span></span>
+      ) : anterior ? (
+        <span style={{ flex: 1 }}>Estava ligado a <button type="button" className="link-linha" onClick={() => abrir(anterior.plaqueta)}><strong>{rotuloEq(anterior)}</strong></button> <span className="kpi-nota">· foi desligado ou trocado por outro</span></span>
+      ) : null}
+      {gerenciar && pai && <button type="button" className="botao-sec" disabled={salvando} onClick={() => desligar(e.id, `a plaqueta ${e.plaqueta}`)}>Desligar</button>}
+      {gerenciar && anterior && !anterior.ligado_a && <button type="button" className="botao-sec" disabled={salvando} onClick={() => rodar(() => supabase.rpc('ti_ligar_equipamento', { p_id: e.id, p_pai: anterior.id, p_levar_local: true }))}>↩ Voltar para {TIPOS[anterior.tipo]?.nome ?? 'lá'} {anterior.plaqueta}</button>}
+      {erro && <div className="aviso aviso-erro" role="alert" style={{ flexBasis: '100%' }}>{erro}</div>}
+    </section>
+  )
+  if (!gerenciar && filhos.length === 0) return null
+
+  return (
+    <section className="cartao" style={{ gap: 10 }}>
+      <div className="cartao-topo">
+        <h3 style={{ margin: 0 }}>🔌 Periféricos ligados{filhos.length ? ` · ${filhos.length}` : ''}</h3>
+        {gerenciar && <button type="button" className="botao-sec" onClick={() => abrirJanela('ligar')}>+ Ligar periférico</button>}
+      </div>
+      {filhos.length === 0 ? <p className="kpi-nota" style={{ margin: 0 }}>Nenhum periférico ligado. Ex.: impressora, leitor e balança do PDV — cada um continua com ficha, chamados e despesas próprios.</p> : (
+        <>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+            {filhos.map((x) => (
+              <li key={x.id} className={`linha-tom ${SITUACAO[x.situacao]?.tom ?? ''}`} style={{ flexWrap: 'wrap' }}>
+                <button type="button" className="link-linha" style={{ flex: '1 1 240px', textAlign: 'left' }} onClick={() => abrir(x.plaqueta)}>
+                  <strong>{rotuloEq(x)}</strong><br /><span className="tom-texto">{SITUACAO[x.situacao]?.nome}{x.situacao === 'manutencao' ? ' 🔧' : ''}</span>
+                </button>
+                <span className="kpi-nota">Gasto: <strong>{brl(gastos[x.id] ?? 0)}</strong></span>
+                {gerenciar && <button type="button" className="botao-sec" onClick={() => abrirJanela(x.id)}>⇄ Trocar por reserva</button>}
+                {gerenciar && <button type="button" className="botao-sec" disabled={salvando} onClick={() => desligar(x.id, `a plaqueta ${x.plaqueta}`)}>Desligar</button>}
+              </li>
+            ))}
+          </ul>
+          <div className="ml-kpis">
+            <div><span>Gasto deste equipamento</span><b>{brl(gastoProprio)}</b></div>
+            <div><span>Gasto dos periféricos</span><b>{brl(gastoFilhos)}</b></div>
+            <div><span>Gasto do conjunto</span><b>{brl(gastoProprio + gastoFilhos)}</b></div>
+          </div>
+        </>
+      )}
+      {erro && !janela && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+
+      {janela === 'ligar' && (
+        <Janela fechar={() => abrirJanela('')} rotulo="Ligar periférico" largura={620}>
+          <form className="cartao form" noValidate onSubmit={(ev) => { ev.preventDefault(); if (!escolha) { setErro('Escolha o equipamento.'); return } rodar(() => supabase.rpc('ti_ligar_equipamento', { p_id: Number(escolha), p_pai: e.id, p_levar_local: levar })) }}>
+            <h3>🔌 Ligar periférico a {e.plaqueta}</h3>
+            <div className="campo"><label htmlFor="lg-eq">Equipamento (já cadastrado no patrimônio)</label>
+              <select id="lg-eq" value={escolha} onChange={(x) => { setEscolha(x.target.value); setErro('') }}>
+                <option value="">Escolha…</option>
+                <optgroup label={`Nesta loja (${nomeFilial[e.filial_id] ?? ''})`}>{livres.filter((x) => x.filial_id === e.filial_id).map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {SITUACAO[x.situacao]?.nome}</option>)}</optgroup>
+                <optgroup label="Outras lojas / TI">{livres.filter((x) => x.filial_id !== e.filial_id).map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {nomeFilial[x.filial_id] ?? ''}</option>)}</optgroup>
+              </select></div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={levar} onChange={(x) => setLevar(x.target.checked)} /> Trazer para a mesma loja e setor deste equipamento</label>
+            <p className="kpi-nota" style={{ margin: 0 }}>Não achou? Cadastre o periférico em "+ Adicionar equipamento" e escolha este equipamento no campo "Ligado a".</p>
+            {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+            <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Ligar'}</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => abrirJanela('')}>Cancelar</button></div>
+          </form>
+        </Janela>
+      )}
+      {trocando && (
+        <Janela fechar={() => abrirJanela('')} rotulo="Trocar por reserva" largura={620}>
+          <form className="cartao form" noValidate onSubmit={(ev) => { ev.preventDefault(); if (!escolha) { setErro('Escolha o equipamento que vai entrar no lugar.'); return } rodar(() => supabase.rpc('ti_trocar_periferico', { p_atual: trocando.id, p_reserva: Number(escolha), p_motivo: motivo })) }}>
+            <h3>⇄ Trocar {rotuloEq(trocando)}</h3>
+            <p className="kpi-nota" style={{ margin: 0 }}>O que entrar fica ligado a {e.plaqueta}, na mesma loja e setor, como "Em uso". O atual é desligado e fica marcado como "estava em {e.plaqueta}" — dá para voltar depois pela ficha dele.</p>
+            <div className="campo"><label htmlFor="tr-eq">Entra no lugar</label>
+              <select id="tr-eq" value={escolha} onChange={(x) => { setEscolha(x.target.value); setErro('') }}>
+                <option value="">Escolha…</option>
+                {reservas.map((x) => <option key={x.id} value={x.id}>{rotuloEq(x)} · {SITUACAO[x.situacao]?.nome} · {nomeFilial[x.filial_id] ?? ''}</option>)}
+              </select></div>
+            <div className="campo"><label htmlFor="tr-mot">Motivo (opcional)</label><input id="tr-mot" placeholder="Ex.: impressora foi para o conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
+            {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+            <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Trocar'}</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => abrirJanela('')}>Cancelar</button></div>
+          </form>
+        </Janela>
+      )}
+    </section>
+  )
+}
+
+function Mover({ e, perifericos, filiais, setores, simulando, fechar, feito }: { e: Equip; perifericos: number; filiais: Filial[]; setores: Setor[]; simulando: boolean; fechar: () => void; feito: () => void }) {
   const [filial, setFilial] = useState(String(e.filial_id))
   const [setor, setSetor] = useState(e.setor_id ? String(e.setor_id) : '')
   const [situacao, setSituacao] = useState(e.situacao)
   const [motivo, setMotivo] = useState('')
   const [terceiro, setTerceiro] = useState(e.terceiro_id ? String(e.terceiro_id) : '')
+  const [levar, setLevar] = useState(true)
   const { tecnicos } = useTecnicos()
   const [erro, setErro] = useState('')
   async function salvar(ev: FormEvent) {
@@ -560,7 +728,7 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
     if (simulando) { setErro('Modo "Ver como": nada é gravado.'); return }
     if (motivo.trim().length < 3) { setErro('Escreva o motivo (fica no histórico).'); return }
     const p_terceiro = situacao === 'manutencao' && terceiro && Number(terceiro) !== e.terceiro_id ? Number(terceiro) : null
-    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: situacao, p_motivo: motivo, p_terceiro })
+    const { error } = await supabase.rpc('ti_mover_equipamento', { p_id: e.id, p_filial: Number(filial), p_setor: setor ? Number(setor) : null, p_situacao: situacao, p_motivo: motivo, p_terceiro, p_levar_perifericos: perifericos > 0 && levar })
     if (error) { setErro('Não foi possível salvar.'); return }
     feito()
   }
@@ -581,6 +749,9 @@ function Mover({ e, filiais, setores, simulando, fechar, feito }: { e: Equip; fi
         </div>
       )}
       <div className="campo"><label htmlFor="mv-m">Motivo</label><input id="mv-m" placeholder="Ex.: levado para conserto; trocado de caixa; quebrado sem conserto" value={motivo} onChange={(x) => setMotivo(x.target.value)} /></div>
+      {perifericos > 0 && (Number(filial) !== e.filial_id || (setor ? Number(setor) : null) !== e.setor_id) && (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={levar} onChange={(x) => setLevar(x.target.checked)} /> Levar os {perifericos} periférico(s) ligados junto para o novo local</label>
+      )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div style={{ display: 'flex', gap: 8 }}><button className="botao" type="submit">Salvar</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
     </form>
@@ -989,8 +1160,8 @@ function EstoqueTI({ equips, nomeFilial, carregando, abrir, gerenciar, filiais, 
         <button type="button" className="botao" onClick={() => setNovo(true)}>+ Cadastrar equipamento reserva</button>
         <button type="button" className="botao-sec" onClick={() => setXml(true)}>📄 Reservas pelo XML da NF</button>
       </div>}
-      {xml && <EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva fechar={() => setXml(false)} feito={() => { setXml(false); recarregar() }} />}
-      {novo && <FormEquip filiais={filiais} setores={setores} reserva fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} />}
+      {xml && <Janela fechar={() => setXml(false)} rotulo="Entrada pelo XML da NF" largura={1000}><EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva fechar={() => setXml(false)} feito={() => { setXml(false); recarregar() }} /></Janela>}
+      {novo && <Janela fechar={() => setNovo(false)} rotulo="Novo produto no Estoque TI" largura={900}><FormEquip filiais={filiais} setores={setores} reserva fechar={() => setNovo(false)} salvo={(p) => { setNovo(false); recarregar(); abrir(p) }} /></Janela>}
       <p className="acessos-nota" style={{ margin: 0 }}>Todo equipamento marcado como <strong>Reserva</strong> fica no setor TI e aparece aqui. Para mandar uma reserva cobrir outra filial, use <strong>🔁 Mobilizar reserva</strong> dentro do chamado.</p>
       {porTipo.length === 0 ? <p className="kpi-nota">Nenhuma reserva no Estoque TI.</p> : porTipo.map(([tipo, itens]) => (
         <section key={tipo} style={{ display: 'grid', gap: 8 }}>

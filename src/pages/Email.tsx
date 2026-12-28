@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
+import Janela from '../components/Janela'
 
 // São Luiz Email: ler e enviar e-mail (IMAP/SMTP) pelo Archive, como no Thunderbird.
 // A senha é digitada aqui e vai cifrada para o servidor; os e-mails não são guardados no banco.
@@ -285,6 +286,7 @@ export default function Email() {
         <button type="button" className="botao-sec" onClick={() => setModo(modo === 'editar' ? '' : 'editar')}>⚙️ Esta conta</button>
       </div>
       {modo === 'editar' && conta && (
+        <Janela fechar={() => setModo('')} rotulo="Esta conta" largura={820}>
         <>
           <FormConta atual={conta} fechar={() => setModo('')} feito={(id) => { setModo(''); carregarContas(id); setAviso('Conta atualizada.') }} />
           <button type="button" className="link-linha" style={{ color: 'var(--perigo, #a1262f)' }} onClick={async () => {
@@ -292,8 +294,9 @@ export default function Email() {
             await supabase.rpc('email_excluir_conta', { p_id: conta.id }); setModo(''); carregarContas()
           }}>Tirar esta conta do Archive</button>
         </>
+              </Janela>
       )}
-      {escrevendo && conta && <Escrever conta={conta} inicial={escrevendo} fechar={() => setEscrevendo(null)} enviado={(via) => { setEscrevendo(null); setAviso(`✔ E-mail enviado${via ? ` (por ${via})` : ''}.`); setTimeout(() => setAviso(''), 6000) }} />}
+      {escrevendo && conta && <Janela fechar={() => setEscrevendo(null)} rotulo="Escrever e-mail" largura={900}><Escrever conta={conta} inicial={escrevendo} fechar={() => setEscrevendo(null)} enviado={(via) => { setEscrevendo(null); setAviso(`✔ E-mail enviado${via ? ` (por ${via})` : ''}.`); setTimeout(() => setAviso(''), 6000) }} /></Janela>}
       {aviso && <div className="linha-tom tom-ok">{aviso}</div>}
       {erro && <div className="aviso-alerta">{erro}</div>}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { cnpjValido, limparCnpj, mascaraCnpj } from '../cpf'
+import Janela from '../components/Janela'
 
 interface Filial { id: number; codigo: string; nome: string; cnpj: string | null; razao_social: string | null; cidade: string; ativa: boolean; participa_hort: boolean }
 type Form = { id?: number; codigo: string; nome: string; cnpj: string; razao_social: string; cidade: string; participa_hort: boolean }
@@ -70,6 +71,7 @@ export default function Filiais() {
       {!form && <div><button className="botao" type="button" onClick={() => { setForm({ ...VAZIO }); setErro('') }}>+ Nova filial</button></div>}
 
       {form && (
+        <Janela fechar={() => setForm(null)} rotulo="Filial" largura={900}>
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{form.id ? 'Editar filial' : 'Nova filial'}</h3>
           <div className="form-linha">
@@ -103,6 +105,7 @@ export default function Filiais() {
             <button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => setForm(null)}>Cancelar</button>
           </div>
         </form>
+              </Janela>
       )}
       {!form && erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
 

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase, NOME_NIVEL } from '../supabase'
 import { useAuth } from '../auth'
 import { AREAS } from '../areas'
+import Janela from '../components/Janela'
 
 // ---------- Tipos ----------
 interface Tanque { id: number; combustivel: string; capacidade_l: number; alerta_pct: number; saldo_l: number; preco_medio: number | null; ultima_entrada: string | null; consumo_dia_l: number }
@@ -254,6 +255,7 @@ function Veiculos({ gerenciar }: { gerenciar: boolean }) {
     <>
       {gerenciar && !edit && <div><button className="botao" type="button" onClick={() => { setEdit({ ...VAZIO_V }); setErro('') }}>+ Novo veículo</button></div>}
       {edit && (
+        <Janela fechar={() => setEdit(null)} rotulo="Veículo" largura={820}>
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{edit.id ? 'Editar veículo' : 'Novo veículo'}</h3>
           <div className="form-linha">
@@ -284,6 +286,7 @@ function Veiculos({ gerenciar }: { gerenciar: boolean }) {
             <button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => setEdit(null)}>Cancelar</button>
           </div>
         </form>
+              </Janela>
       )}
       {!edit && erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div className="tabela-box">
@@ -350,6 +353,7 @@ function Motoristas({ gerenciar }: { gerenciar: boolean }) {
     <>
       {gerenciar && !edit && <div><button className="botao" type="button" onClick={() => { setEdit({ nome: '', diretoria: false, ativo: true }); setErro('') }}>+ Novo motorista</button></div>}
       {edit && (
+        <Janela fechar={() => setEdit(null)} rotulo="Motorista" largura={820}>
         <form className="cartao form" onSubmit={salvar} noValidate>
           <h3>{edit.id ? 'Editar motorista' : 'Novo motorista'}</h3>
           <div className="form-linha">
@@ -364,6 +368,7 @@ function Motoristas({ gerenciar }: { gerenciar: boolean }) {
             <button className="botao-sec" type="button" style={{ height: 52 }} onClick={() => setEdit(null)}>Cancelar</button>
           </div>
         </form>
+              </Janela>
       )}
       {!edit && erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       <div className="tabela-box">

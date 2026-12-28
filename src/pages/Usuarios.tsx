@@ -4,6 +4,7 @@ import { cpfOculto, cpfValido, mascaraCpf, soDigitos } from '../cpf'
 import { useAuth } from '../auth'
 import AcessosEditor, { type Filial } from '../components/AcessosEditor'
 import { AREAS } from '../areas'
+import Janela from '../components/Janela'
 
 const PAPEIS = Object.keys(NOME_PAPEL) as Papel[]
 
@@ -116,6 +117,7 @@ export default function Usuarios() {
         </button>
       </div>
       {novoAberto && (
+        <Janela fechar={() => setNovoAberto(false)} rotulo="Novo usuário" largura={760}>
         <form className="cartao form" onSubmit={adicionar} noValidate>
           <h3>Novo usuário</h3>
           <p>A pessoa recebe um convite por e-mail e cria a própria senha. O acesso já entra liberado com o modelo do perfil escolhido; depois você ajusta em <strong>Acessos</strong>.</p>
@@ -165,6 +167,7 @@ export default function Usuarios() {
           {nOk && <div className="aviso aviso-ok" role="status">{nOk}</div>}
           <div><button className="botao" type="submit" disabled={nEnviando}>{nEnviando ? 'Enviando convite…' : 'Adicionar e enviar convite'}</button></div>
         </form>
+              </Janela>
       )}
       {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
       {aviso && <div className="aviso aviso-ok" role="status">{aviso}</div>}

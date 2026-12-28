@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { rotuloProduto } from './EstoqueProdutos'
+import Janela from '../components/Janela'
 
 // O que tem dentro do equipamento (memória, SSD, processador…) e troca de peças
 export interface Peca {
@@ -107,11 +108,11 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
           {removidas.length > 0 && <button type="button" className="botao-sec" onClick={() => setHist(!hist)}>{hist ? 'Fechar histórico' : `Histórico de peças (${removidas.length})`}</button>}
         </div>
       </div>
-      {novo && <FormPeca fechar={() => setNovo(false)} salvar={async (dados, qtd) => {
+      {novo && <Janela fechar={() => setNovo(false)} rotulo="Adicionar peça" largura={760}><FormPeca fechar={() => setNovo(false)} salvar={async (dados, qtd) => {
         const { error } = await supabase.from('ti_componentes').insert(Array.from({ length: qtd }, () => ({ ...dados, equipamento_id: equipamento })))
         if (error) return 'Não foi possível salvar.'
         setNovo(false); recarregarPecas(); return ''
-      }} />}
+      }} /></Janela>}
       <ResumoPecas pecas={ativas} />
       {gerenciar && ativas.length > 0 && (
         <details>
@@ -153,6 +154,7 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
         </div>
       )}
       {excluindo && (
+        <Janela fechar={() => setExcluindo(null)} rotulo="Excluir peça" largura={620}>
         <div className="linha-tom tom-recusa" style={{ display: 'grid', gap: 8 }}>
           <strong>🗑️ Excluir do cadastro: {TIPOS_PECA[excluindo.tipo]?.nome} · {nomePeca(excluindo)}</strong>
           <span className="kpi-nota">Use para peça lançada errado. {master ? 'Como master, a exclusão vale na hora.' : 'Fica pendente até o master aprovar.'} (Para peça que saiu da máquina, use "Retirar".)</span>
@@ -162,8 +164,10 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
             <button type="button" className="botao-sec" onClick={() => setExcluindo(null)}>Cancelar</button>
           </div>
         </div>
+              </Janela>
       )}
       {removendo && (
+        <Janela fechar={() => setRemovendo(null)} rotulo="Retirar peça" largura={620}>
         <div className="linha-tom tom-espera" style={{ display: 'grid', gap: 8 }}>
           <strong>Retirar {TIPOS_PECA[removendo.tipo]?.nome}: {nomePeca(removendo)}</strong>
           <div className="campo"><label htmlFor="rm-mot">Motivo</label><input id="rm-mot" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: queimou; upgrade" /></div>
@@ -174,6 +178,7 @@ export function PecasFicha({ equipamento, gerenciar }: { equipamento: number; ge
             <button type="button" className="botao-sec" onClick={() => setRemovendo(null)}>Cancelar</button>
           </div>
         </div>
+              </Janela>
       )}
       {hist && (
         <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 14 }}>

@@ -6,6 +6,7 @@ import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 import { BotaoLerCodigo } from './LeitorCodigo'
 import { Balanco, HistoricoBalancos } from './Balanco'
 import { BotaoListaCompras } from './ListaCompras'
+import Janela from '../components/Janela'
 
 // Estoque TI · Produtos: peças e consumíveis contados por quantidade
 export interface ProdutoTI { id: number; foto_path: string | null; marca: string | null; modelo: string | null; numero_serie: string | null; observacao: string | null; grupo_id: number | null; subgrupo_id: number | null; nome: string; categoria: string | null; unidade: string; ean: string | null; estoque_minimo: number; quantidade: number; custo_medio: number; ativo: boolean }
@@ -109,11 +110,11 @@ export function ProdutosTI({ gerenciar }: { gerenciar: boolean }) {
           <BotaoListaCompras produtos={produtos} nomeClasse={nomeClasse} />
         </div>
       )}
-      {(modo === 'novo' || editar) && <FormProduto atual={editar ?? undefined} fechar={() => { setModo(''); setEditar(null) }} feito={() => { setModo(''); setEditar(null); recarregar() }} />}
-      {modo === 'balanco' && <Balanco produtos={produtos} nomeClasse={nomeClasse} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); setRecargaBal((n) => n + 1) }} />}
+      {(modo === 'novo' || editar) && <Janela fechar={() => { setModo(''); setEditar(null) }} rotulo="Produto" largura={820}><FormProduto atual={editar ?? undefined} fechar={() => { setModo(''); setEditar(null) }} feito={() => { setModo(''); setEditar(null); recarregar() }} /></Janela>}
+      {modo === 'balanco' && <Janela fechar={() => setModo('')} rotulo="Balanço do Estoque TI" largura={1100}><Balanco produtos={produtos} nomeClasse={nomeClasse} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); setRecargaBal((n) => n + 1) }} /></Janela>}
       {!modo && <HistoricoBalancos recarga={recargaBal} />}
-      {modo === 'xml' && <XmlProdutos produtos={produtos} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} />}
-      {mov && <Movimento p={mov} fechar={() => setMov(null)} feito={() => { setMov(null); recarregar() }} />}
+      {modo === 'xml' && <Janela fechar={() => setModo('')} rotulo="Importar XML da NF" largura={1000}><XmlProdutos produtos={produtos} fechar={() => setModo('')} feito={() => { setModo(''); recarregar() }} /></Janela>}
+      {mov && <Janela fechar={() => setMov(null)} rotulo="Entrada ou saída" largura={760}><Movimento p={mov} fechar={() => setMov(null)} feito={() => { setMov(null); recarregar() }} /></Janela>}
 
       {grande && <FotoAmpliada url={grande} fechar={() => setGrande('')} />}
       {modo !== 'balanco' && (<>

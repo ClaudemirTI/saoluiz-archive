@@ -4,6 +4,7 @@ import { useAuth } from '../auth'
 import { TIPOS_PECA, nomePeca } from './Componentes'
 import { BotaoFoto, enviarFotoTI, linksFotos, FotoAmpliada } from './Fotos'
 import { hojeISO } from '../hort/comum'
+import Janela from '../components/Janela'
 
 // ♻️ Lixo eletrônico: peças retiradas como estragadas + equipamentos baixados, de todas as filiais; descarte por lote
 interface Filial { id: number; codigo: string; nome: string }
@@ -104,6 +105,7 @@ export function LixoEletronico({ filiais, gerenciar }: { filiais: Filial[]; gere
             </div>
           )}
           {form && (
+        <Janela fechar={() => setForm(false)} rotulo="Registrar descarte" largura={820}>
             <div className="cartao form" style={{ gap: 10 }}>
               <h3>Registrar descarte de {sel.size} item(ns)</h3>
               <div className="form-linha">
@@ -118,7 +120,8 @@ export function LixoEletronico({ filiais, gerenciar }: { filiais: Filial[]; gere
               {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
               <div style={{ display: 'flex', gap: 8 }}><button type="button" className="botao" onClick={registrar}>Salvar descarte</button><button type="button" className="botao-sec" style={{ height: 52 }} onClick={() => setForm(false)}>Cancelar</button></div>
             </div>
-          )}
+                  </Janela>
+      )}
           {aguardando.length === 0 ? <p className="kpi-nota">Nada aguardando descarte. 🎉</p> : (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
               {aguardando.map((i) => (
