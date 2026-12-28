@@ -25,7 +25,19 @@ const fetchProtegido: typeof fetch = (entrada, init) => {
       return Promise.resolve(new Response(JSON.stringify({ message: 'Modo "Ver como": nada é gravado.', code: 'VER_COMO' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
     }
   }
-  return fetch(entrada, init)
+  const resp = fetch(entrada, init)
+  // avisa a tela de "Desfazer" que algo foi gravado (só escritas bem-sucedidas no banco)
+  if (metodo !== 'GET' && metodo !== 'HEAD') {
+    resp.then((r) => {
+      if (!r.ok) return
+      const caminho = new URL(entrada instanceof Request ? entrada.url : String(entrada)).pathname
+      if (!caminho.startsWith('/rest/v1/')) return
+      const rpc = caminho.match(/\/rest\/v1\/rpc\/([a-z_]+)/)?.[1]
+      if (rpc && (RPC_LEITURA.has(rpc) || rpc.startsWith('desfazer') || rpc === 'registrar_atividade' || rpc.startsWith('ti_gastos') || rpc.startsWith('minhas_') || rpc.startsWith('meu_'))) return
+      window.dispatchEvent(new Event('archive:gravou'))
+    }).catch(() => {})
+  }
+  return resp
 }
 
 export const supabase = createClient(url || 'https://configurar.supabase.co', chave || 'configurar', {

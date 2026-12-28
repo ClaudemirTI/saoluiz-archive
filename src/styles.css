@@ -778,3 +778,17 @@ body.com-janela { overflow: hidden; }
 @media print { .janela-fundo { position: static; background: none; padding: 0; overflow: visible; } .janela-x { display: none; } }
 .janela > :not(.janela-x):not(.cartao) { background: var(--cartao); border: 1px solid var(--borda); border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
 .janela > :not(.janela-x):not(.cartao) > :first-child { padding-right: 44px; }
+
+/* ---------- Desfazer ---------- */
+.desf-aviso { position: fixed; z-index: 1100; right: 18px; bottom: 18px; max-width: min(520px, calc(100vw - 36px)); display: grid; gap: 8px;
+  background: var(--cartao); color: var(--texto); border: 1px solid var(--acento); border-radius: 14px; padding: 12px 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .3); animation: janela-sobe .18s ease-out; }
+.desf-aviso .botao { min-height: 40px; padding: 0 14px; }
+.desf-aviso .botao-sec { min-height: 40px; }
+.desf-erro { color: var(--alerta); font-size: 13px; }
+.desf-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.desf-grupo { border: 1px solid var(--borda); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; background: var(--cartao); }
+.desf-grupo:first-child { border-color: var(--acento); }
+.desf-itens { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.desf-itens ul { margin: 2px 0 0; padding-left: 16px; font-size: 13px; }
+@media print { .desf-aviso { display: none; } }
