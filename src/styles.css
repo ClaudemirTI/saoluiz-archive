@@ -809,3 +809,4 @@ body.com-janela { overflow: hidden; }
 .esc-escolhido { padding: 10px 12px; border-radius: 10px; border: 2px solid var(--acento); background: var(--acento-suave); }
 .esc-linha1 { font-size: 15px; }
 .esc-linha2 { font-size: 14px; }
+.filial-aberta { display: flex !important; flex-direction: row; align-items: center; gap: 14px; flex-wrap: wrap; border-color: var(--acento); }

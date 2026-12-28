@@ -136,7 +136,14 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   gerenciar: boolean; carregando: boolean; abrir: (p: string) => void; recarregar: () => void
 }) {
   const [texto, setTexto] = useState('')
-  const [filial, setFilial] = useState('')
+  // filial aberta fica no endereço (?filial=18): abre como uma tela própria e o "voltar" do navegador funciona
+  const [busca, setBusca] = useSearchParams()
+  const filial = busca.get('filial') ?? ''
+  const setFilial = (v: string) => {
+    const q = new URLSearchParams(busca)
+    if (v) q.set('filial', v); else q.delete('filial')
+    setBusca(q); window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const [setor, setSetor] = useState('')
   const [tipo, setTipo] = useState('')
   const [situacao, setSituacao] = useState('acervo')
@@ -161,8 +168,27 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
     a[k].itens.push(e); return a
   }, {})).sort((x, y) => (x.id === 'sem' ? 1 : y.id === 'sem' ? -1 : x.nome.localeCompare(y.nome, 'pt-BR')))
 
+  const fAberta = verTI ? null : filiais.find((x) => String(x.id) === filial)
+  const daAberta = equips.filter((e) => e.situacao !== 'baixado' && (verTI ? ehTI(e) : !ehTI(e) && e.filial_id === fAberta?.id))
   return (
     <>
+      {filial ? (
+        <section className="cartao filial-aberta" aria-label="Filial aberta">
+          <button type="button" className="botao-sec" onClick={() => { setFilial(''); setSetor('') }}>← Todas as filiais</button>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <h2 style={{ margin: 0 }}>{verTI ? '💻 TI · estoque e retaguarda' : fAberta ? `🏬 ${fAberta.codigo} · ${fAberta.nome}` : 'Filial'}</h2>
+            <span className="kpi-nota">
+              {daAberta.length} equip. · Imobilizado <strong>{daAberta.reduce((t, e) => t + Number(e.compra_valor ?? 0), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>
+              {daAberta.some((e) => e.situacao === 'manutencao') ? ` · 🔧 ${daAberta.filter((e) => e.situacao === 'manutencao').length} em conserto` : ''}
+              {verTI ? ` · ${daAberta.filter((e) => e.situacao === 'reserva').length} reserva(s)` : ''}
+            </span>
+          </div>
+          <select aria-label="Trocar de filial" value={filial} onChange={(e) => { setFilial(e.target.value); setSetor('') }} style={{ maxWidth: 260 }}>
+            {filiais.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}
+            <option value="ti">💻 TI · estoque e retaguarda</option>
+          </select>
+        </section>
+      ) : (
       <section className="grade" aria-label="Filiais" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 10 }}>
         {[{ id: 0, codigo: '', nome: 'Todas as filiais' } as Filial, ...filiais].map((f) => {
           const doAcervo = equips.filter((e) => (f.id === 0 || e.filial_id === f.id) && e.situacao !== 'baixado' && !ehTI(e))
@@ -189,6 +215,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
           <span className="kpi-nota">{doTI.filter((e) => e.situacao === 'reserva').length} reserva(s) disponível(is)</span>
         </button>
       </section>
+      )}
       <div className="form-linha">
         <div className="campo" style={{ flex: '2 1 220px' }}><label htmlFor="p-busca">Buscar</label>
           <input id="p-busca" placeholder="Plaqueta, modelo, série, responsável…" value={texto} onChange={(e) => setTexto(e.target.value)} /></div>
