@@ -258,28 +258,46 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
         grupos.map((g) => (
         <section key={g.f.id} style={{ display: 'grid', gap: 8 }} aria-label={`Filial ${g.f.codigo}`}>
         <h2 className="grupo-titulo" style={{ margin: '8px 0 0' }}>{g.f.codigo} · {g.f.nome} <span className="kpi-nota">· {g.itens.length} equipamento(s)</span></h2>
-        {porSetor(g.itens).map((sg) => (
+        {(() => {
+          // periféricos aparecem colados no equipamento principal (mesmo "conjunto"), em verde mais claro
+          const visiveis = new Set(g.itens.map((x) => x.id))
+          const filhosDe = (id: number) => g.itens.filter((x) => x.ligado_a === id)
+          const soltos = g.itens.filter((x) => !(x.ligado_a && visiveis.has(x.ligado_a)))
+          const cartao = (e: Equip, peri: boolean) => (
+            <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}${peri ? ' periferico' : ''}`}
+              style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
+              {peri && <span className="peri-seta" aria-hidden="true">↳</span>}
+              <span style={{ fontSize: peri ? 24 : 30, lineHeight: 1 }} aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span>
+              <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                <strong>{e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome}</strong>
+                <span className="kpi-nota">{TIPOS[e.tipo]?.nome} · {nomeFilial[e.filial_id] ?? '—'}{e.setor_id ? ` · ${nomeSetor[e.setor_id]}` : ''}</span>
+                <span className="tom-texto">{SITUACAO[e.situacao]?.nome}{e.responsavel ? ` · ${e.responsavel}` : ''}</span>
+                {peri ? <span className="kpi-nota">🔌 periférico</span>
+                  : e.ligado_a ? <span className="kpi-nota">🔌 ligado a {(() => { const p = equips.find((x) => x.id === e.ligado_a); return p ? `${TIPOS[p.tipo]?.nome ?? ''} ${p.plaqueta}` : 'outro equipamento' })()}</span> : null}
+              </span>
+            </button>
+          )
+          return porSetor(soltos).map((sg) => (
         <div key={sg.id} style={{ display: 'grid', gap: 8, paddingLeft: 10, borderLeft: '3px solid var(--borda)' }}>
-        <h3 style={{ margin: '6px 0 0', fontSize: 15, display: 'flex', gap: 6, alignItems: 'baseline' }}>📍 {sg.nome} <span className="kpi-nota">· {sg.itens.length}</span></h3>
+        <h3 style={{ margin: '6px 0 0', fontSize: 15, display: 'flex', gap: 6, alignItems: 'baseline' }}>📍 {sg.nome} <span className="kpi-nota">· {sg.itens.reduce((t, x) => t + 1 + filhosDe(x.id).length, 0)}</span></h3>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-          {sg.itens.map((e) => (
-            <li key={e.id}>
-              <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}`}
-                style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
-                <span style={{ fontSize: 30, lineHeight: 1 }} aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span>
-                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-                  <strong>{e.plaqueta} · {[e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome}</strong>
-                  <span className="kpi-nota">{TIPOS[e.tipo]?.nome} · {nomeFilial[e.filial_id] ?? '—'}{e.setor_id ? ` · ${nomeSetor[e.setor_id]}` : ''}</span>
-                  <span className="tom-texto">{SITUACAO[e.situacao]?.nome}{e.responsavel ? ` · ${e.responsavel}` : ''}</span>
-                  {e.ligado_a && <span className="kpi-nota">🔌 ligado a {(() => { const p = equips.find((x) => x.id === e.ligado_a); return p ? `${TIPOS[p.tipo]?.nome ?? ''} ${p.plaqueta}` : 'outro equipamento' })()}</span>}
-                  {equips.some((x) => x.ligado_a === e.id) && <span className="kpi-nota">🔌 {equips.filter((x) => x.ligado_a === e.id).length} periférico(s)</span>}
-                </span>
-              </button>
-            </li>
-          ))}
+          {sg.itens.map((e) => {
+            const filhos = filhosDe(e.id)
+            if (!filhos.length) return <li key={e.id}>{cartao(e, false)}</li>
+            return (
+              <li key={e.id} className="conjunto">
+                <span className="conjunto-titulo">🔌 Conjunto do {TIPOS[e.tipo]?.nome ?? 'equipamento'} {e.plaqueta} · {filhos.length} periférico(s)</span>
+                <ul className="conjunto-itens">
+                  <li>{cartao(e, false)}</li>
+                  {filhos.map((x) => <li key={x.id}>{cartao(x, true)}</li>)}
+                </ul>
+              </li>
+            )
+          })}
         </ul>
         </div>
-        ))}
+          ))
+        })()}
         </section>
         ))
       )}

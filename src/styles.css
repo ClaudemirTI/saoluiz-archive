@@ -824,3 +824,11 @@ body.com-janela { overflow: hidden; }
 .ml-mini { height: 26px; width: 26px; object-fit: cover; border-radius: 6px; flex: none; vertical-align: middle; border: 1px solid var(--borda); background: #fff; }
 .ml-mini.larga { width: auto; max-width: 84px; object-fit: contain; }
 .ml-loja-titulo { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Conjunto: equipamento + periféricos lado a lado ---------- */
+.conjunto { grid-column: 1 / -1; display: grid; gap: 6px; padding: 8px 10px 10px; border-radius: 14px;
+  background: color-mix(in srgb, #2f9e5b 7%, transparent); border: 1px dashed color-mix(in srgb, #2f9e5b 45%, transparent); }
+.conjunto-titulo { font-size: 13px; font-weight: 800; color: color-mix(in srgb, #2f9e5b 70%, var(--texto)); }
+.conjunto-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.linha-tom.periferico { background: color-mix(in srgb, var(--tom) 6%, var(--cartao)); border-left-width: 3px; border-style: dashed; border-left-style: solid; }
+.peri-seta { font-size: 22px; font-weight: 800; color: color-mix(in srgb, var(--tom) 70%, var(--texto)); margin-right: -6px; }
