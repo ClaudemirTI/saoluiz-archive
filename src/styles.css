@@ -814,13 +814,14 @@ body.com-janela { overflow: hidden; }
   box-shadow: 0 3px 12px rgba(0, 0, 0, .35); transition: transform .15s; line-height: 0; }
 .ml-marca:hover { transform: translate(-50%, -50%) scale(1.1); }
 .ml-marca img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; display: block; }
-.ml-marca.larga img { width: 104px; height: auto; border-radius: 7px; }
+.ml-marca.larga img { width: 66px; height: auto; border-radius: 6px; }
 .ml-marca.sel { border-color: var(--acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acento) 40%, transparent), 0 3px 12px rgba(0, 0, 0, .35); }
 .ml-marca.alerta { border-color: var(--alerta); box-shadow: 0 0 0 4px color-mix(in srgb, var(--alerta) 45%, transparent), 0 3px 12px rgba(0, 0, 0, .35); }
 .ml-cod { position: absolute; top: -10px; right: -12px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; display: grid; place-items: center;
   background: var(--acento); color: var(--sobre-acento); font-size: 11px; font-weight: 800; line-height: 1; border: 2px solid var(--cartao); }
 .ml-marca.alerta .ml-cod { background: var(--alerta); }
 .ml-marca + .ml-rotulo { top: 34px; }
+.ml-marca.larga + .ml-rotulo { top: 22px; }
 .ml-mini { height: 26px; width: 26px; object-fit: cover; border-radius: 6px; flex: none; vertical-align: middle; border: 1px solid var(--borda); background: #fff; }
 .ml-mini.larga { width: auto; max-width: 84px; object-fit: contain; }
 .ml-loja-titulo { display: flex; align-items: center; gap: 8px; }
@@ -832,3 +833,4 @@ body.com-janela { overflow: hidden; }
 .conjunto-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .linha-tom.periferico { background: color-mix(in srgb, var(--tom) 6%, var(--cartao)); border-left-width: 3px; border-style: dashed; border-left-style: solid; }
 .peri-seta { font-size: 22px; font-weight: 800; color: color-mix(in srgb, var(--tom) 70%, var(--texto)); margin-right: -6px; }
+.ml-marca.larga .ml-cod { right: -22px; top: -12px; }

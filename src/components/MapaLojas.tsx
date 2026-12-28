@@ -29,6 +29,13 @@ function pinLoja(l: { codigo: string; logo: string }, sel: boolean, alerta: bool
   if (!lg) return `<div class="ml-pin ml-loja${alerta ? ' alerta' : ''}${sel ? ' sel' : ''}"><b>${l.logo === 'cd' ? '📦' : ''}${l.codigo}</b></div>`
   return `<div class="ml-marca${lg.larga ? ' larga' : ''}${alerta ? ' alerta' : ''}${sel ? ' sel' : ''}"><img src="${lg.src}" alt="" /><b class="ml-cod">${l.codigo}</b></div>`
 }
+// cidade com várias lojas: mostra a logo da bandeira principal (Bom Dia primeiro, depois a mais comum)
+function logoDaCidade(ls: { logo: string }[]) {
+  if (ls.some((l) => l.logo === 'bomdia')) return 'bomdia'
+  const c: Record<string, number> = {}
+  for (const l of ls) if (LOGO[l.logo]) c[l.logo] = (c[l.logo] ?? 0) + 1
+  return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'nenhuma'
+}
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 async function geocodificar(l: Loja): Promise<{ lat: number; lng: number; aprox: boolean } | null> {
@@ -186,7 +193,7 @@ export default function MapaLojas() {
         const icone = L.divIcon({ className: 'ml-icone', iconSize: [0, 0],
           html: ls.length === 1
             ? `${pinLoja(ls[0], cidade === c, alerta)}<span class="ml-rotulo">${esc(c)}</span>`
-            : `<div class="ml-pin ml-cidade${alerta ? ' alerta' : ''}${cidade === c ? ' sel' : ''}"><b>${ls.length}</b></div><span class="ml-rotulo">${esc(c)} · ${ls.length} lojas</span>` })
+            : `${pinLoja({ codigo: `${ls.length} lojas`, logo: logoDaCidade(ls) }, cidade === c, alerta)}<span class="ml-rotulo">${esc(c)}</span>` })
         L.marker([lat, lng], { icon: icone, title: `${c}: ${ls.length} loja(s)`, keyboard: true }).on('click', () => abrirCidade(c)).addTo(g)
       }
     } else {
