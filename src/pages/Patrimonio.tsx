@@ -147,6 +147,7 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [setor, setSetor] = useState('')
   const [tipo, setTipo] = useState('')
   const [situacao, setSituacao] = useState('acervo')
+  const [verExcluidos, setVerExcluidos] = useState(false)
   const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
   // itens do TI (setor TI e reservas) ficam fora do acervo das filiais, no cartão próprio "TI"
@@ -234,8 +235,10 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="botao" onClick={() => setNovo('escolher')}>+ Adicionar equipamento{verTI ? ' no TI' : filial ? ` na ${nomeFilial[Number(filial)]}` : ''}</button>
           <button type="button" className="botao-sec" onClick={() => setNovo('transferir')}>⇄ Transferir equipamento</button>
+          <button type="button" className="botao-sec" onClick={() => setVerExcluidos(true)}>🗑️ Excluídos</button>
         </div>
       )}
+      {verExcluidos && <Janela fechar={() => setVerExcluidos(false)} rotulo="Equipamentos excluídos" largura={1000}><Excluidos nomeFilial={nomeFilial} fechar={() => setVerExcluidos(false)} /></Janela>}
       {novo === 'escolher' && (
         <Janela fechar={() => setNovo('')} rotulo="Adicionar equipamento" largura={560}>
         <div className="cartao" style={{ gap: 10 }}>
@@ -457,7 +460,8 @@ const DESP_TIPO: Record<string, string> = { peca: 'Peça', servico: 'Serviço', 
 function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gerenciar, voltar, recarregar }: {
   e: Equip; equips: Equip[]; abrir: (p: string) => void; filiais: Filial[]; setores: Setor[]; nomeFilial: Record<number, string>; nomeSetor: Record<number, string>; gerenciar: boolean; voltar: () => void; recarregar: () => void
 }) {
-  const { nivel, simulando } = useAuth()
+  const { nivel, simulando, usuario } = useAuth()
+  const master = usuario?.papel === 'master' && !simulando
   const navigate = useNavigate()
   const podeChamado = nivel('ti') !== 'sem_acesso'
   const podeDespesa = gerenciar || nivel('ti') === 'gerenciar'
@@ -466,7 +470,7 @@ function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gere
   const [chamados, setChamados] = useState<ChamadoEq[]>([])
   const [usados, setUsados] = useState<UsoEstoque[]>([])
   const [qr, setQr] = useState('')
-  const [modo, setModo] = useState<'' | 'editar' | 'mover' | 'despesa'>('')
+  const [modo, setModo] = useState<'' | 'editar' | 'mover' | 'despesa' | 'excluir'>('')
 
   async function carregar() {
     const [m, d, c] = await Promise.all([
@@ -505,9 +509,11 @@ function Ficha({ e, equips, abrir, filiais, setores, nomeFilial, nomeSetor, gere
         {podeChamado && e.situacao !== 'baixado' && <button type="button" className="botao" onClick={() => navigate(`/area/ti?novo=1&eq=${e.id}`)}>🛠️ Abrir chamado</button>}
         {gerenciar && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'editar' ? '' : 'editar')}>Editar</button>}
         {gerenciar && e.situacao !== 'mobilizado' && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'mover' ? '' : 'mover')}>Mover / situação</button>}
+        {master && <button type="button" className="botao-sec botao-perigo" onClick={() => setModo('excluir')}>🗑️ Excluir</button>}
         {podeDespesa && <button type="button" className="botao-sec" onClick={() => setModo(modo === 'despesa' ? '' : 'despesa')}>+ Despesa</button>}
       </div>
       {modo === 'editar' && <Janela fechar={() => setModo('')} rotulo="Editar equipamento" largura={900}><FormEquip equips={equips} filiais={filiais} setores={setores} atual={e} fechar={() => setModo('')} salvo={() => { setModo(''); recarregar() }} /></Janela>}
+      {modo === 'excluir' && <Janela fechar={() => setModo('')} rotulo="Excluir equipamento" largura={620}><ExcluirEquip e={e} perifericos={equips.filter((x) => x.ligado_a === e.id).length} chamados={chamados.length} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); voltar() }} /></Janela>}
       {modo === 'mover' && <Janela fechar={() => setModo('')} rotulo="Mover ou mudar situação" largura={760}><Mover e={e} perifericos={equips.filter((x) => x.ligado_a === e.id).length} filiais={filiais} setores={setores} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); recarregar(); carregar() }} /></Janela>}
       {modo === 'despesa' && <Janela fechar={() => setModo('')} rotulo="Nova despesa" largura={760}><NovaDespesa e={e} chamados={chamados} simulando={simulando} fechar={() => setModo('')} feito={() => { setModo(''); carregar() }} /></Janela>}
 
@@ -672,6 +678,74 @@ function EscolherEquip({ id, opcoes, valor, onChange, nomeFilial, nomeSetor, fil
         {vis.length > 80 && <p className="kpi-nota" style={{ margin: 8 }}>Mostrando 80 de {vis.length}. Use a busca para achar.</p>}
       </div>
     </div>
+  )
+}
+
+// ---------- Excluir equipamento (só master; fica no registro de excluídos com o motivo) ----------
+function ExcluirEquip({ e, perifericos, chamados, fechar, feito }: { e: Equip; perifericos: number; chamados: number; fechar: () => void; feito: () => void }) {
+  const [motivo, setMotivo] = useState('')
+  const [confirma, setConfirma] = useState('')
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  async function excluir(ev: FormEvent) {
+    ev.preventDefault()
+    if (motivo.trim().length < 5) { setErro('Escreva o motivo da exclusão (mínimo 5 letras).'); return }
+    if (confirma.trim() !== e.plaqueta) { setErro(`Digite a plaqueta ${e.plaqueta} para confirmar.`); return }
+    setSalvando(true); setErro('')
+    const { error } = await supabase.rpc('ti_excluir_equipamento', { p_id: e.id, p_motivo: motivo.trim() })
+    setSalvando(false)
+    if (error) { setErro(error.message || 'Não foi possível excluir.'); return }
+    feito()
+  }
+  return (
+    <form className="cartao form" onSubmit={excluir} noValidate>
+      <h3>🗑️ Excluir {rotuloEq(e)}</h3>
+      <div className="aviso aviso-erro" style={{ display: 'grid', gap: 4 }}>
+        <strong>O equipamento sai do patrimônio.</strong>
+        <span>Ficha, histórico, despesas, peças, fotos e agenda saem junto, mas uma cópia completa fica no <strong>registro de excluídos</strong> com o motivo.</span>
+        {chamados > 0 && <span>{chamados} chamado(s) continuam existindo, só sem o equipamento ligado.</span>}
+        {perifericos > 0 && <span>{perifericos} periférico(s) serão desligados (continuam no patrimônio).</span>}
+        <span>Se excluir por engano, dá para usar o ↩ Desfazer.</span>
+      </div>
+      <div className="campo"><label htmlFor="ex-mot">Motivo da exclusão</label>
+        <textarea id="ex-mot" rows={3} placeholder="Ex.: cadastrado em duplicidade; plaqueta errada; equipamento de teste" value={motivo} onChange={(x) => { setMotivo(x.target.value); setErro('') }} /></div>
+      <div className="campo"><label htmlFor="ex-conf">Para confirmar, digite a plaqueta {e.plaqueta}</label>
+        <input id="ex-conf" autoComplete="off" value={confirma} onChange={(x) => { setConfirma(x.target.value); setErro('') }} /></div>
+      <p className="kpi-nota" style={{ margin: 0 }}>Equipamento que quebrou ou foi descartado normalmente vai para "Mover / situação → Baixado" ou Lixo eletrônico. Excluir é para cadastro errado.</p>
+      {erro && <div className="aviso aviso-erro" role="alert">{erro}</div>}
+      <div style={{ display: 'flex', gap: 8 }}><button className="botao botao-perigo-cheio" type="submit" disabled={salvando}>{salvando ? 'Excluindo…' : 'Excluir equipamento'}</button><button className="botao-sec" type="button" style={{ height: 52 }} onClick={fechar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+// ---------- Registro de excluídos ----------
+interface Excluido { id: number; plaqueta: string; tipo: string | null; descricao: string | null; filial_id: number | null; motivo: string; excluido_nome: string | null; excluido_em: string; dados: { chamados?: number[] } }
+function Excluidos({ nomeFilial, fechar }: { nomeFilial: Record<number, string>; fechar: () => void }) {
+  const [lista, setLista] = useState<Excluido[] | null>(null)
+  useEffect(() => {
+    supabase.from('ti_equip_excluidos').select('id, plaqueta, tipo, descricao, filial_id, motivo, excluido_nome, excluido_em, dados').order('excluido_em', { ascending: false })
+      .then(({ data }) => setLista((data as Excluido[]) ?? []))
+  }, [])
+  return (
+    <section className="cartao" style={{ gap: 10 }}>
+      <h3 style={{ margin: 0 }}>🗑️ Equipamentos excluídos</h3>
+      {lista === null ? <span className="kpi-nota">Carregando…</span> : lista.length === 0 ? <span className="kpi-nota">Nenhum equipamento excluído.</span> : (
+        <div className="tabela-box"><table>
+          <thead><tr><th>Quando</th><th>Equipamento</th><th>Loja</th><th>Motivo</th><th>Quem</th></tr></thead>
+          <tbody>{lista.map((x) => (
+            <tr key={x.id}>
+              <td>{new Date(x.excluido_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+              <td style={{ whiteSpace: 'normal' }}><strong>{x.plaqueta}</strong> · {TIPOS[x.tipo ?? '']?.nome ?? x.tipo}{x.descricao ? ` · ${x.descricao}` : ''}
+                {(x.dados?.chamados?.length ?? 0) > 0 && <span className="kpi-nota"><br />chamados: {x.dados.chamados!.map((c) => `#${c}`).join(', ')}</span>}</td>
+              <td>{x.filial_id ? nomeFilial[x.filial_id] ?? x.filial_id : '—'}</td>
+              <td style={{ whiteSpace: 'normal' }}>{x.motivo}</td>
+              <td>{x.excluido_nome ?? '—'}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <div><button type="button" className="botao-sec" onClick={fechar}>Fechar</button></div>
+    </section>
   )
 }
 

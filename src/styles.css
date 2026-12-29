@@ -835,3 +835,4 @@ body.com-janela { overflow: hidden; }
 .peri-seta { font-size: 22px; font-weight: 800; color: color-mix(in srgb, var(--tom) 70%, var(--texto)); margin-right: -6px; }
 .ml-marca.larga .ml-cod { right: -22px; top: -12px; }
 .avisos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.botao-perigo-cheio { background: var(--alerta) !important; border-color: var(--alerta) !important; color: #fff !important; }
