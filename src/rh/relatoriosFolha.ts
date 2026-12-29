@@ -2,18 +2,19 @@
 // Todos trazem a matrícula (7 dígitos) e o nome; o cabeçalho traz a empresa (código, razão social) e o CNPJ.
 export type TipoRelatorio = 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'relacao' | 'setor'
 export interface EmpresaLida { codigo: string | null; razao_social: string | null; cnpj: string | null }
-export interface ItemLido { matricula: string; nome: string; cargo?: string; salario?: number; cpf?: string; ctps?: string; admissao?: string; setor?: string; erro?: string }
+export interface ItemLido { matricula: string; nome: string; cargo?: string; salario?: number; cpf?: string; ctps?: string; admissao?: string; setor?: string; empresa_codigo?: string; erro?: string }
 
-// junta os pedaços de texto do PDF em linhas (mesma altura na página)
-// colunas=true: onde há um vão grande (2+ espaços) entre os pedaços, põe " | " (separa nome e função)
-export async function linhasDoPdf(dados: ArrayBuffer, colunas = false): Promise<string[]> {
+export interface LinhaPdf { texto: string; itens: { x: number; fim: number; s: string }[] }
+
+// junta os pedaços de texto do PDF em linhas (mesma altura na página), guardando a posição de cada pedaço
+export async function linhasComPosicao(dados: ArrayBuffer): Promise<LinhaPdf[]> {
   const pdfjs = await import('pdfjs-dist')
   if (typeof window !== 'undefined') {
     const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   }
   const doc = await pdfjs.getDocument({ data: new Uint8Array(dados) }).promise
-  const linhas: string[] = []
+  const linhas: LinhaPdf[] = []
   for (let p = 1; p <= doc.numPages; p++) {
     const pag = await doc.getPage(p)
     const tc = await pag.getTextContent()
@@ -29,11 +30,15 @@ export async function linhasDoPdf(dados: ArrayBuffer, colunas = false): Promise<
     for (const g of grupos) {
       g.itens.sort((a, b) => a.x - b.x)
       let txt = '', fimAnt = -1
-      for (const it of g.itens) { const vao = fimAnt >= 0 ? it.x - fimAnt : 0; txt += (colunas && vao > 8 ? ' | ' : vao > 1.5 ? ' ' : '') + it.s; fimAnt = it.fim }
-      linhas.push(txt.replace(/\s+/g, ' ').trim())
+      for (const it of g.itens) { txt += (fimAnt >= 0 && it.x - fimAnt > 1.5 ? ' ' : '') + it.s; fimAnt = it.fim }
+      linhas.push({ texto: txt.replace(/\s+/g, ' ').trim(), itens: g.itens })
     }
   }
   return linhas
+}
+
+export async function linhasDoPdf(dados: ArrayBuffer): Promise<string[]> {
+  return (await linhasComPosicao(dados)).map((l) => l.texto)
 }
 
 const RE_CNPJ = /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/
@@ -100,21 +105,41 @@ export function lerRelatorio(tipo: TipoRelatorio, linhas: string[]): ItemLido[] 
   return out
 }
 
-// "Relação funcionários por setor": linha "SETOR 0002 FRENTE DE CAIXA" e, abaixo, "matrícula nome | função".
-// Ler as linhas com linhasDoPdf(dados, true) para separar o nome da função.
-export function lerSetores(linhas: string[]): ItemLido[] {
+// "Relação funcionários por setor" (de uma loja ou GERAL): linha "SETOR 0002 FRENTE DE CAIXA" e, abaixo,
+// "[código da empresa] matrícula nome      função". O nome vem cortado em 39 letras e pode encostar na função,
+// por isso a função é separada pela POSIÇÃO da coluna no PDF, não pelo espaço.
+export function lerSetores(linhas: LinhaPdf[]): ItemLido[] {
+  const RE_PESSOA = /^(?:(\d{4})\s+)?(\d{7})\s+\S/
+  // coluna da função: onde começa o último pedaço das linhas que têm um vão grande antes dele (a mais comum)
+  const conta = new Map<number, number>()
+  for (const l of linhas) {
+    if (!RE_PESSOA.test(l.texto) || l.itens.length < 3) continue
+    const ult = l.itens[l.itens.length - 1], ant = l.itens[l.itens.length - 2]
+    if (ult.x - ant.fim > 8) { const k = Math.round(ult.x); conta.set(k, (conta.get(k) ?? 0) + 1) }
+  }
+  const colFuncao = [...conta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? Infinity
   const out: ItemLido[] = []
   let setor = ''
-  for (const bruta of linhas) {
-    const plana = bruta.replace(/\s*\|\s*/g, ' ').trim()
-    const st = plana.match(/^SETOR\s+\d{2,5}\s+(.+)$/i)
+  for (const l of linhas) {
+    const st = l.texto.match(/^SETOR\b\s*(?:\d{2,5}\s+)?(.*)$/i)
     if (st) { setor = st[1].trim(); continue }
-    const m = bruta.match(/^(\d{7})\s+(.+)$/)
+    const m = l.texto.match(RE_PESSOA)
     if (!m) continue
-    const partes = m[2].split(/\s*\|\s*/).filter(Boolean)
-    const nome = partes[0]?.trim() ?? ''
-    const cargo = partes.slice(1).join(' ').trim()
-    out.push(!setor ? { matricula: m[1], nome, erro: 'setor não encontrado' } : { matricula: m[1], nome, setor, cargo: cargo ? cargo.toUpperCase() : undefined })
+    // pedaço que atravessa a coluna (nome cortado colado na função): divide pela largura de cada letra
+    const pedacos = l.itens.flatMap((i) => {
+      if (i.x >= colFuncao - 2 || i.fim <= colFuncao + 2 || i.s.length < 2) return [i]
+      const corte = Math.round((colFuncao - i.x) / ((i.fim - i.x) / i.s.length))
+      return [{ ...i, s: i.s.slice(0, corte) }, { x: colFuncao, fim: i.fim, s: i.s.slice(corte) }]
+    })
+    const antes = pedacos.filter((i) => i.x < colFuncao - 2).map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim()
+    const cargo = pedacos.filter((i) => i.x >= colFuncao - 2).map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim()
+    const p = antes.match(/^(?:(\d{4})\s+)?(\d{7})\s+(.+)$/)
+    if (!p) continue
+    const item: ItemLido = { matricula: p[2], nome: p[3].trim(), empresa_codigo: p[1], cargo: cargo ? cargo.toUpperCase() : undefined }
+    out.push(setor ? { ...item, setor } : { ...item, erro: 'sem setor no relatório' })
   }
   return out
 }
+
+// relatório GERAL (todas as empresas): cada linha começa com o código da empresa na folha
+export const ehRelatorioGeral = (linhas: string[]) => /POR SETOR\s*-\s*GERAL/i.test(linhas.slice(0, 6).join(' '))
