@@ -4,6 +4,7 @@ import Marca from './Marca'
 import Sino from './Sino'
 import { AvisoDesfazer, MenuDesfazer } from './Desfazer'
 import { AvisosLogin, SaidaPorInatividade } from './AvisosLogin'
+import { BotaoAjuda } from './Manual'
 import { useAuth } from '../auth'
 import { NOME_PAPEL, supabase, type Papel } from '../supabase'
 import { AREAS, GRUPOS } from '../areas'
@@ -100,7 +101,10 @@ export default function Layout() {
             )}
           </div>
         )}
-        <button className="sair" type="button" onClick={sairDoPortal}>Sair</button>
+        <div className="sair-linha">
+          <BotaoAjuda />
+          <button className="sair" type="button" onClick={sairDoPortal}>Sair</button>
+        </div>
         </div>
       </aside>
       <AvisoDesfazer />
