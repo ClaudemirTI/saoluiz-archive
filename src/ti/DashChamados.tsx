@@ -203,7 +203,7 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
                 const chave = String(l.id ?? 'sem')
                 const lista = itens[chavePeriodo]
                 return (
-                  <li key={l.nome} style={{ display: 'grid', gap: 4 }} title={`Serviços ${brl(l.s)} · Produtos ${brl(l.p)}`}>
+                  <li key={String(l.id ?? 'sem')} style={{ display: 'grid', gap: 4 }} title={`Serviços ${brl(l.s)} · Produtos ${brl(l.p)}`}>
                     <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, flexWrap: 'wrap' }}>
                       <span>{l.nome}</span>
                       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
