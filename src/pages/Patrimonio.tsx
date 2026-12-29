@@ -26,7 +26,7 @@ interface Equip {
   fornecedor: string | null; garantia_ate: string | null; situacao: string; observacao: string | null; criado_em: string; atualizado_em: string
   mobilizado_chamado_id: number | null; mobilizado_em: string | null; origem_filial_id: number | null; origem_setor_id: number | null
   terceiro_id: number | null; terceiro_desde: string | null; codigo_publico: string
-  ligado_a: number | null; ligado_anterior: number | null
+  ligado_a: number | null; ligado_anterior: number | null; ordem: number | null
 }
 interface Mov { id: number; tipo: string; de_filial: number | null; de_setor: number | null; para_filial: number | null; para_setor: number | null; situacao: string | null; motivo: string | null; feito_nome: string | null; feito_em: string }
 interface Despesa { id: number; chamado_id: number | null; data: string; tipo: string; descricao: string; valor: number; fornecedor: string | null; nota: string | null; lancado_nome: string | null }
@@ -148,6 +148,14 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
   const [tipo, setTipo] = useState('')
   const [situacao, setSituacao] = useState('acervo')
   const [verExcluidos, setVerExcluidos] = useState(false)
+  // jeito de ver a lista e ordem (ficam gravados no navegador)
+  const lerPref = (k: string, p: string) => { try { return localStorage.getItem(`patrimonio:${k}`) ?? p } catch { return p } }
+  const [visao, setVisaoE] = useState<'tabela' | 'cartoes'>(() => lerPref('visao', 'tabela') as 'tabela' | 'cartoes')
+  const [ordem, setOrdemE] = useState<'nome' | 'plaqueta' | 'manual'>(() => lerPref('ordem', 'nome') as 'nome' | 'plaqueta' | 'manual')
+  const setVisao = (v: 'tabela' | 'cartoes') => { setVisaoE(v); try { localStorage.setItem('patrimonio:visao', v) } catch { /* */ } }
+  const setOrdem = (v: 'nome' | 'plaqueta' | 'manual') => { setOrdemE(v); try { localStorage.setItem('patrimonio:ordem', v) } catch { /* */ } }
+  const [arrastando, setArrastando] = useState<number | null>(null)
+  const [ordemLocal, setOrdemLocal] = useState<Record<string, number[]>>({})
   const [novo, setNovo] = useState<'' | 'mao' | 'xml' | 'escolher' | 'transferir'>('')
   const t = semAcento(texto)
   // itens do TI (setor TI e reservas) ficam fora do acervo das filiais, no cartão próprio "TI"
@@ -254,7 +262,18 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
       {novo === 'mao' && <Janela fechar={() => setNovo('')} rotulo="Novo equipamento" largura={900}><FormEquip equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} salvo={(p) => { setNovo(''); recarregar(); abrir(p) }} /></Janela>}
       {novo === 'xml' && <Janela fechar={() => setNovo('')} rotulo="Entrada pelo XML da NF" largura={1000}><EntradaXmlTI equips={equips} filiais={filiais} setores={setores} reserva={verTI} filialPadrao={filial && !verTI ? Number(filial) : undefined} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} /></Janela>}
       {novo === 'transferir' && <Janela fechar={() => setNovo('')} rotulo="Transferir equipamento" largura={900}><Transferir equips={lista} filiais={filiais} setores={setores} nomeFilial={nomeFilial} fechar={() => setNovo('')} feito={() => { setNovo(''); recarregar() }} /></Janela>}
-      <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
+      <div className="lista-controles">
+        <span className="kpi-nota">{lista.length} de {equips.length} equipamento(s)</span>
+        <div className="seletor-grafico" role="group" aria-label="Jeito de ver">
+          <button type="button" className={visao === 'tabela' ? 'ativo' : ''} aria-pressed={visao === 'tabela'} title="Tabela" onClick={() => setVisao('tabela')}>☰</button>
+          <button type="button" className={visao === 'cartoes' ? 'ativo' : ''} aria-pressed={visao === 'cartoes'} title="Cartões" onClick={() => setVisao('cartoes')}>▦</button>
+        </div>
+        <label className="kpi-nota" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Ordem:
+          <select value={ordem} onChange={(e) => setOrdem(e.target.value as 'nome' | 'plaqueta' | 'manual')} style={{ minHeight: 36, padding: '0 8px' }}>
+            <option value="nome">Nome (PDV 22, 23, 24…)</option><option value="plaqueta">Plaqueta</option><option value="manual">Minha ordem{gerenciar ? ' (arrastar)' : ''}</option>
+          </select></label>
+        {ordem === 'manual' && gerenciar && <span className="kpi-nota">Arraste as linhas (⋮⋮) para pôr na ordem — vale para todos.</span>}
+      </div>
       {carregando ? <p className="kpi-nota">Carregando…</p> : lista.length === 0 ? (
         <p className="kpi-nota">{equips.length === 0 ? (gerenciar ? 'Nenhum equipamento ainda. Cadastre ou importe uma planilha.' : 'Nenhum equipamento do seu setor cadastrado ainda.') : 'Nada encontrado com esses filtros.'}</p>
       ) : (
@@ -266,6 +285,36 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
           const visiveis = new Set(g.itens.map((x) => x.id))
           const filhosDe = (id: number) => g.itens.filter((x) => x.ligado_a === id)
           const soltos = g.itens.filter((x) => !(x.ligado_a && visiveis.has(x.ligado_a)))
+          const nomeEq = (x: Equip) => [x.marca, x.modelo].filter(Boolean).join(' ') || TIPOS[x.tipo]?.nome || x.plaqueta
+          const nat = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' })
+          const ordenar = (lista: Equip[], chave: string) => {
+            const loc = ordemLocal[chave]
+            return [...lista].sort((a, b) => ordem === 'plaqueta' ? nat(a.plaqueta, b.plaqueta)
+              : ordem === 'manual' ? ((loc ? loc.indexOf(a.id) : a.ordem ?? 9999) - (loc ? loc.indexOf(b.id) : b.ordem ?? 9999)) || nat(nomeEq(a), nomeEq(b))
+              : nat(nomeEq(a), nomeEq(b)) || nat(a.plaqueta, b.plaqueta))
+          }
+          const podeArrastar = ordem === 'manual' && gerenciar
+          const soltar = async (chave: string, lista: Equip[], alvo: number) => {
+            if (arrastando == null || arrastando === alvo) return
+            const ids = lista.map((x) => x.id).filter((i) => i !== arrastando)
+            ids.splice(ids.indexOf(alvo), 0, arrastando)
+            setOrdemLocal((o) => ({ ...o, [chave]: ids })); setArrastando(null)
+            await supabase.rpc('ti_ordenar_equipamentos', { p_ids: ids })
+            recarregar()
+          }
+          const linha = (e: Equip, peri: boolean, chave: string, lista: Equip[]) => (
+            <tr key={e.id} className={`${peri ? 'tab-peri' : ''}${arrastando === e.id ? ' tab-arrastando' : ''}`} onClick={() => abrir(e.plaqueta)} tabIndex={0}
+              onKeyDown={(k) => { if (k.key === 'Enter') abrir(e.plaqueta) }}
+              draggable={podeArrastar && !peri} onDragStart={() => setArrastando(e.id)} onDragEnd={() => setArrastando(null)}
+              onDragOver={(ev) => { if (podeArrastar && !peri) ev.preventDefault() }} onDrop={(ev) => { ev.preventDefault(); if (!peri) soltar(chave, lista, e.id) }}>
+              {podeArrastar && <td className="tab-alca" aria-hidden="true">{peri ? '' : '⋮⋮'}</td>}
+              <td className="tab-nome">{peri && <span className="peri-seta" aria-hidden="true">↳ </span>}<span aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span> <strong>{nomeEq(e)}</strong></td>
+              <td>{e.plaqueta}</td>
+              <td>{peri ? <span className="pill-peri">periférico</span> : TIPOS[e.tipo]?.nome ?? e.tipo}{!peri && e.ligado_a ? <span className="kpi-nota"> · 🔌 ligado a {equips.find((x) => x.id === e.ligado_a)?.plaqueta ?? '?'}</span> : null}</td>
+              <td>{e.responsavel || '—'}</td>
+              <td className={SITUACAO[e.situacao]?.tom ?? ''}><span className="tom-texto">{SITUACAO[e.situacao]?.nome ?? e.situacao}</span></td>
+            </tr>
+          )
           const cartao = (e: Equip, peri: boolean) => (
             <button type="button" onClick={() => abrir(e.plaqueta)} className={`linha-tom ${SITUACAO[e.situacao]?.tom ?? ''}${peri ? ' periferico' : ''}`}
               style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'var(--texto)', cursor: 'pointer', flexWrap: 'nowrap' }}>
@@ -280,11 +329,24 @@ function Lista({ equips, filiais, setores, nomeFilial, nomeSetor, gerenciar, car
               </span>
             </button>
           )
+          if (visao === 'tabela') return porSetor(soltos).map((sg) => {
+            const chave = `${g.f.id}|${sg.id}`
+            const lista = ordenar(sg.itens, chave)
+            return (
+              <div key={sg.id} style={{ display: 'grid', gap: 6, paddingLeft: 10, borderLeft: '3px solid var(--borda)' }}>
+                <h3 style={{ margin: '6px 0 0', fontSize: 15, display: 'flex', gap: 6, alignItems: 'baseline' }}>📍 {sg.nome} <span className="kpi-nota">· {sg.itens.reduce((t, x) => t + 1 + filhosDe(x.id).length, 0)}</span></h3>
+                <div className="tabela-box"><table className="tab-equip">
+                  <thead><tr>{podeArrastar && <th style={{ width: 28 }} aria-label="Arrastar" />}<th>Equipamento</th><th style={{ width: 110 }}>Plaqueta</th><th style={{ width: '20%' }}>Tipo</th><th style={{ width: '17%' }}>Responsável</th><th style={{ width: 130 }}>Situação</th></tr></thead>
+                  <tbody>{lista.flatMap((e) => [linha(e, false, chave, lista), ...ordenar(filhosDe(e.id), `${chave}|${e.id}`).map((x) => linha(x, true, chave, lista))])}</tbody>
+                </table></div>
+              </div>
+            )
+          })
           return porSetor(soltos).map((sg) => (
         <div key={sg.id} style={{ display: 'grid', gap: 8, paddingLeft: 10, borderLeft: '3px solid var(--borda)' }}>
         <h3 style={{ margin: '6px 0 0', fontSize: 15, display: 'flex', gap: 6, alignItems: 'baseline' }}>📍 {sg.nome} <span className="kpi-nota">· {sg.itens.reduce((t, x) => t + 1 + filhosDe(x.id).length, 0)}</span></h3>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-          {sg.itens.map((e) => {
+          {ordenar(sg.itens, `${g.f.id}|${sg.id}`).map((e) => {
             const filhos = filhosDe(e.id)
             if (!filhos.length) return <li key={e.id}>{cartao(e, false)}</li>
             return (

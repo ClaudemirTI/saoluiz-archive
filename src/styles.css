@@ -836,3 +836,17 @@ body.com-janela { overflow: hidden; }
 .ml-marca.larga .ml-cod { right: -22px; top: -12px; }
 .avisos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; }
 .botao-perigo-cheio { background: var(--alerta) !important; border-color: var(--alerta) !important; color: #fff !important; }
+
+/* ---------- Patrimônio: tabela compacta ---------- */
+.lista-controles { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tab-equip { width: 100%; table-layout: fixed; }
+.tab-equip tbody tr { cursor: pointer; }
+.tab-equip tbody tr:hover td { background: var(--cartao-2); }
+.tab-equip tbody tr:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.tab-equip td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-equip .tab-nome { white-space: normal; }
+.tab-equip tr.tab-peri td { background: color-mix(in srgb, #2f9e5b 8%, var(--cartao)); }
+.tab-equip tr.tab-peri .tab-nome { padding-left: 28px; }
+.tab-equip tr.tab-arrastando { opacity: .4; }
+.tab-alca { cursor: grab; color: var(--apagado); font-weight: 800; text-align: center; letter-spacing: -2px; }
+.pill-peri { background: color-mix(in srgb, #2f9e5b 15%, transparent); color: #2f7d4f; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
