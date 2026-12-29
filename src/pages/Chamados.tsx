@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Janela from '../components/Janela'
+import { TIPOS } from './Patrimonio'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
 import { AtendimentoChamado } from '../ti/Tecnicos'
 import { ProdutosNoChamado } from '../ti/EstoqueProdutos'
@@ -36,7 +37,7 @@ interface Chamado {
   nf_fornecedor?: string | null
   nf_path?: string | null
 }
-interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; filial_id?: number; setor_id?: number | null }
+interface EquipResumo { id: number; plaqueta: string; tipo: string; marca: string | null; modelo: string | null; filial_id?: number; setor_id?: number | null; responsavel?: string | null }
 interface Setor { id: number; nome: string; ativo: boolean }
 const nomeEquip = (e?: EquipResumo) => (e ? `${e.plaqueta} · ${[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo}` : '')
 interface Mensagem { id: number; autor_id: string; texto: string; criado_em: string }
@@ -224,6 +225,62 @@ export default function Chamados() {
   )
 }
 
+// Escolher o equipamento do chamado: "gavetas" por setor (e por loja, para a TI); clique no setor e aparecem os equipamentos.
+// A busca entende o tipo ("impressora", "balança", plural, sem acento), plaqueta, modelo, setor e responsável.
+const normaliza = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+function GavetaEquip({ lista, porLoja, nomeFilial, nomeSetor, escolher }: {
+  lista: EquipResumo[]; porLoja: boolean; nomeFilial: (id?: number) => string; nomeSetor: (id?: number | null) => string; escolher: (e: EquipResumo) => void
+}) {
+  const [busca, setBusca] = useState('')
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({})
+  const palavras = normaliza(busca).split(/\s+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, '') : w))
+  const texto = (e: EquipResumo) => normaliza([e.plaqueta, e.marca, e.modelo, e.tipo, TIPOS[e.tipo]?.nome, nomeSetor(e.setor_id), e.responsavel, porLoja ? nomeFilial(e.filial_id) : ''].filter(Boolean).join(' '))
+  const vis = palavras.length ? lista.filter((e) => { const t = texto(e); return palavras.every((w) => t.includes(w)) }) : lista
+  const nat = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' })
+  const nomeEq = (e: EquipResumo) => [e.marca, e.modelo].filter(Boolean).join(' ') || TIPOS[e.tipo]?.nome || e.tipo
+  const grupos = Object.values(vis.reduce<Record<string, { chave: string; titulo: string; itens: EquipResumo[] }>>((acc, e) => {
+    const setor = nomeSetor(e.setor_id) || 'Sem setor'
+    const chave = `${porLoja ? e.filial_id : ''}|${e.setor_id ?? 'sem'}`
+    acc[chave] ??= { chave, titulo: porLoja ? `${nomeFilial(e.filial_id)} › ${setor}` : setor, itens: [] }
+    acc[chave].itens.push(e); return acc
+  }, {})).sort((a, b) => (a.titulo.endsWith('Sem setor') ? 1 : b.titulo.endsWith('Sem setor') ? -1 : nat(a.titulo, b.titulo)))
+  const aberto = (k: string) => palavras.length > 0 || grupos.length === 1 || !!abertos[k]
+  return (
+    <div className="gaveta-equip">
+      <input type="search" aria-label="Buscar equipamento" placeholder="Buscar: impressora, balança, PDV 22, plaqueta, setor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      {grupos.length === 0 && <span className="kpi-nota">Nada encontrado para "{busca}". Tente outra palavra (ex.: só "impressora") ou abra as gavetas abaixo.</span>}
+      <div className="gaveta-lista">
+        {grupos.map((g) => {
+          const icones = [...new Set(g.itens.map((e) => TIPOS[e.tipo]?.icone ?? '📦'))].slice(0, 5).join(' ')
+          return (
+            <div key={g.chave} className={`gaveta${aberto(g.chave) ? ' aberta' : ''}`}>
+              <button type="button" className="gaveta-cab" aria-expanded={aberto(g.chave)} onClick={() => setAbertos((x) => ({ ...x, [g.chave]: !x[g.chave] }))}>
+                <span aria-hidden="true">{aberto(g.chave) ? '▾' : '▸'}</span>
+                <strong style={{ flex: 1, textAlign: 'left' }}>📍 {g.titulo}</strong>
+                <span className="kpi-nota" aria-hidden="true">{icones}</span>
+                <span className="gaveta-qtd">{g.itens.length}</span>
+              </button>
+              {aberto(g.chave) && (
+                <div className="gaveta-itens">
+                  {[...g.itens].sort((a, b) => nat(nomeEq(a), nomeEq(b))).map((e) => (
+                    <button key={e.id} type="button" className="gaveta-item" onClick={() => escolher(e)}>
+                      <span style={{ fontSize: 22 }} aria-hidden="true">{TIPOS[e.tipo]?.icone ?? '📦'}</span>
+                      <span style={{ display: 'grid', textAlign: 'left', minWidth: 0 }}>
+                        <strong>{nomeEq(e)}</strong>
+                        <span className="kpi-nota">{TIPOS[e.tipo]?.nome ?? e.tipo} · plaqueta {e.plaqueta}{e.responsavel ? ` · 👤 ${e.responsavel}` : ''}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipInicial, onCriado }: { filiais: Filial[]; setores: Setor[]; equipe: boolean; lotacoes: Filial[]; equipamento: EquipResumo | null; onCriado: (id: number) => void }) {
   // quem não é da TI confirma a filial em que está e vê os equipamentos dela
   const [loja, setLoja] = useState<string>(equipe ? 'todas' : equipInicial?.filial_id ? String(equipInicial.filial_id) : equipInicial ? 'todas' : '')
@@ -232,20 +289,17 @@ function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipIni
   const [setor, setSetor] = useState('')
   const [equipamento, setEquipamento] = useState<EquipResumo | null>(equipInicial)
   const [disponiveis, setDisponiveis] = useState<EquipResumo[]>([])
-  const [procura, setProcura] = useState('')
   useEffect(() => { setEquipamento(equipInicial) }, [equipInicial])
   useEffect(() => {
     if (!loja) return
     const q = loja === 'todas'
-      ? supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo, filial_id, setor_id').neq('situacao', 'baixado').order('plaqueta')
+      ? supabase.from('ti_equipamentos').select('id, plaqueta, tipo, marca, modelo, filial_id, setor_id, responsavel').neq('situacao', 'baixado').order('plaqueta')
       : supabase.rpc('equipamentos_da_filial', { p_filial: Number(loja) })
     q.then(({ data }) => setDisponiveis((data as EquipResumo[]) ?? []))
     if (loja !== 'todas') setFilial(loja)
   }, [loja])
   const nomeFilial = (id?: number) => { const f = filiais.find((x) => x.id === id); return f ? `${f.codigo} · ${f.nome}` : '' }
   const nomeSetor = (id?: number | null) => setores.find((x) => x.id === id)?.nome ?? ''
-  const t = procura.trim().toLowerCase()
-  const achados = disponiveis.filter((e) => !t || [e.plaqueta, e.marca, e.modelo, e.tipo, nomeSetor(e.setor_id)].some((v) => v && v.toLowerCase().includes(t))).slice(0, 30)
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState('computador')
   // categoria vem do tipo do equipamento escolhido (dá para trocar)
@@ -314,19 +368,10 @@ function NovoChamado({ filiais, setores, equipe, lotacoes, equipamento: equipIni
       ) : !SEM_EQUIPAMENTO.includes(categoria) && (
         <div className="linha-tom tom-espera" style={{ display: 'grid' }}>
           <strong>Qual equipamento? (obrigatório)</strong>
-          <input placeholder="Plaqueta, modelo ou setor…" value={procura} onChange={(e) => setProcura(e.target.value)}
-            style={{ height: 44, padding: '0 12px', borderRadius: 8, border: '1px solid var(--borda-2)', background: 'var(--cartao)', color: 'var(--texto)', font: 'inherit', fontSize: 16 }} />
           {disponiveis.length === 0 ? (
             <span className="kpi-nota">Nenhum equipamento cadastrado {loja !== 'todas' ? 'nesta loja' : 'para você'}. Peça ao TI para cadastrar os equipamentos do seu setor, ou escolha a categoria "Sistema" ou "Acesso / senha" se não for de um equipamento.</span>
           ) : (
-            <div style={{ display: 'grid', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
-              {achados.map((e) => (
-                <button key={e.id} type="button" className="botao-sec" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', padding: '8px 12px' }} onClick={() => setEquipamento(e)}>
-                  <strong>{e.plaqueta}</strong>&nbsp;· {[e.marca, e.modelo].filter(Boolean).join(' ') || e.tipo} <span className="kpi-nota">&nbsp;· {nomeFilial(e.filial_id)}{e.setor_id ? ` · ${nomeSetor(e.setor_id)}` : ''}</span>
-                </button>
-              ))}
-              {achados.length === 0 && <span className="kpi-nota">Nada encontrado.</span>}
-            </div>
+            <GavetaEquip lista={disponiveis} porLoja={loja === 'todas'} nomeFilial={nomeFilial} nomeSetor={nomeSetor} escolher={setEquipamento} />
           )}
         </div>
       )}

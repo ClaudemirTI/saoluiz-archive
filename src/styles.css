@@ -881,3 +881,16 @@ body.com-janela { overflow: hidden; }
 .manual-faq button { width: 100%; text-align: left; background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 700; color: var(--texto); cursor: pointer; }
 .manual-faq p { margin: 6px 12px 0; }
 .manual mark { background: color-mix(in srgb, var(--acento) 30%, transparent); color: inherit; border-radius: 3px; }
+
+/* ---------- Chamado: escolher equipamento em gavetas ---------- */
+.gaveta-equip { display: grid; gap: 8px; }
+.gaveta-equip input[type=search] { min-height: 46px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda-2); background: var(--cartao); color: var(--texto); font: inherit; font-size: 16px; }
+.gaveta-lista { display: grid; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+.gaveta { border: 1px solid var(--borda); border-radius: 12px; background: var(--cartao); overflow: hidden; }
+.gaveta.aberta { border-color: var(--acento); }
+.gaveta-cab { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; color: var(--texto); font: inherit; cursor: pointer; }
+.gaveta-cab:hover { background: var(--cartao-2); }
+.gaveta-qtd { min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: var(--acento); color: var(--sobre-acento); font-weight: 800; font-size: 13px; padding: 0 6px; }
+.gaveta-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; padding: 0 10px 10px; }
+.gaveta-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda-2); background: var(--cartao-2); color: var(--texto); font: inherit; cursor: pointer; }
+.gaveta-item:hover { border-color: var(--acento); background: var(--acento-suave); }
