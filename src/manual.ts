@@ -188,6 +188,7 @@ export const MANUAL: Topico[] = [
     resumo: 'Cadastro dos colaboradores e termo aditivo.',
     passos: [
       { titulo: 'Colaboradores', texto: 'Busque, cadastre ("+ Colaborador"), edite e imprima. "📥 Importar planilha" atualiza vários de uma vez (relação cadastral, escalas…).' },
+      { titulo: 'Setor e lotação', texto: '"📥 Importar" → "🏷️ Setor e lotação": envie o PDF "Relação funcionários por setor" da folha (um por loja). O setor e a loja de cada um vêm dele (a loja pelo CNPJ do relatório) e valem mais que a escala; é esse setor que sai no termo aditivo.' },
       { titulo: 'Termo aditivo 5x2', texto: 'Gera o termo de cada colaborador já preenchido. Sem turno cadastrado, o termo usa a hora de entrada: antes das 10h = 1º turno, a partir das 10h = 2º turno.' },
     ],
   },

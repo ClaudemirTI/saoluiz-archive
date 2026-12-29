@@ -5,7 +5,7 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { brl } from '../hort/comum'
 import { FolhaTermo, cpfFmt, type Colaborador, type FilialTermo, type EmpresaRH } from '../rh/TermoAditivo'
-import { linhasDoPdf, lerRelatorio, empresaDoRelatorio, detectarTipo, type ItemLido, type EmpresaLida } from '../rh/relatoriosFolha'
+import { linhasDoPdf, lerRelatorio, lerSetores, empresaDoRelatorio, detectarTipo, type ItemLido, type EmpresaLida } from '../rh/relatoriosFolha'
 import { lerEscalaHtml, ehEscalaHtml, type EscalaHtml } from '../rh/escalaHtml'
 import { lerEscalaPdf, ehEscalaPdf } from '../rh/escalaPdf'
 import Janela from '../components/Janela'
@@ -48,14 +48,15 @@ function lerCsv(txt: string): string[][] {
 }
 
 // as planilhas da folha vêm separadas: cada tipo traz o nome e um ou mais dados
-type Tipo = 'relacao' | 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
+type Tipo = 'relacao' | 'setor' | 'cargos' | 'cpf' | 'ctps' | 'admissao' | 'escala'
 const TIPOS: Record<Tipo, { nome: string; icone: string; campos: CampoId[] }> = {
   relacao: { nome: 'Relação cadastral (admissão, CPF e função)', icone: '📋', campos: ['admissao', 'cpf', 'cargo'] },
+  setor: { nome: 'Setor e lotação (funcionários por setor)', icone: '🏷️', campos: ['setor', 'loja', 'cargo'] },
   cargos: { nome: 'Cargos e salários', icone: '💼', campos: ['cargo', 'salario', 'setor', 'loja'] },
   cpf: { nome: 'CPF', icone: '🪪', campos: ['cpf'] },
   ctps: { nome: 'CTPS', icone: '📘', campos: ['ctps', 'ctps_serie'] },
   admissao: { nome: 'Admissão', icone: '📅', campos: ['admissao'] },
-  escala: { nome: 'Escala (setor e horário)', icone: '🗓️', campos: ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] },
+  escala: { nome: 'Escala (horário e folgas)', icone: '🗓️', campos: ['setor', 'turno', 'dias_trabalho', 'dias_repouso', 'entrada', 'intervalo_inicio', 'intervalo_fim', 'saida', 'domingo_inicio', 'domingo_fim'] },
 }
 // colunas que o sistema reconhece sozinho pelo título
 const CAMPOS = [
@@ -339,7 +340,8 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
         const t = det ?? tipo!
         if (t === 'escala') { setMsg({ tipo: 'erro', texto: 'Este PDF não parece a escala semanal do sistema de Escalas. Use o PDF "Escala semanal · Todos os setores" ou o .html da escala.' }); return }
         if (det && det !== tipo) { setTipo(det); setMsg({ tipo: 'ok', texto: `Este PDF é o relatório de ${TIPOS[det].nome}. Troquei o tipo para ele.` }) }
-        const itens = lerRelatorio(t, linhas)
+        // por setor: lê de novo separando as colunas (nome | função)
+        const itens = t === 'setor' ? lerSetores(await linhasDoPdf(bytes.slice(0), true)) : lerRelatorio(t, linhas)
         if (!itens.length) { setMsg({ tipo: 'erro', texto: 'Não encontrei colaboradores neste PDF. Ele é um dos relatórios da folha (Admissão, Cargos e salários, CPF ou CTPS)?' }); return }
         setPdf({ itens, empresa: empresaDoRelatorio(linhas) })
       } catch { setMsg({ tipo: 'erro', texto: 'Não consegui ler o PDF.' }) }
@@ -371,7 +373,7 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
   interface Reg { nome: string; matricula: string; cpf?: string; ctps?: string; admissao?: string | null; cargo?: string; setor?: string; salario?: number | null; filial_id?: number | null; erro?: string; horario?: Record<string, string> }
   const cab = tabela?.[0].map(textoCel) ?? []
   const registros: Reg[] = !tipo ? [] : pdf
-    ? pdf.itens.map((it) => ({ nome: it.nome, matricula: it.matricula, cpf: it.cpf, ctps: it.ctps, admissao: it.admissao, cargo: it.cargo, salario: it.salario, erro: it.erro, filial_id: lojaPadrao ? Number(lojaPadrao) : null }))
+    ? pdf.itens.map((it) => ({ nome: it.nome, matricula: it.matricula, cpf: it.cpf, ctps: it.ctps, admissao: it.admissao, cargo: it.cargo, setor: it.setor, salario: it.salario, erro: it.erro, filial_id: lojaPadrao ? Number(lojaPadrao) : null }))
     : (tabela?.slice(1) ?? []).filter((l) => l.some((x) => textoCel(x))).map((l) => {
       const pega = (k: CampoId) => (mapa[k] != null ? l[mapa[k]!] : undefined)
       const lj = semAcento(textoCel(pega('loja')))
@@ -418,6 +420,12 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       if (r.cargo) dados.cargo = r.cargo.toUpperCase()
       const fil = filialRel?.id ?? (lojaPadrao ? Number(lojaPadrao) : null)
       if (fil) dados.filial_id = fil
+    } else if (tipo === 'setor') {
+      if (!r.setor?.trim()) return { ok: false, erro: 'sem setor', nome, existe: false }
+      dados.setor = r.setor.trim().toUpperCase()
+      if (r.cargo) dados.cargo = r.cargo.toUpperCase()
+      const fil = filialRel?.id ?? r.filial_id ?? (lojaPadrao ? Number(lojaPadrao) : null)
+      if (fil) dados.filial_id = fil
     } else if (tipo === 'escala') {
       const hr = (v: string) => { const m = v.trim().match(/^(\d{1,2})[:h]?(\d{2})/); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : v.trim() }
       if (r.setor) dados.setor = r.setor.toUpperCase()
@@ -448,7 +456,8 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
       const dono = lista.find((c) => c.cpf === r.cpf && c.id !== dados.id)
       if (dono) return { ok: false, erro: `⚠️ CPF já é de ${dono.nome}${dono.matricula ? ` (mat. ${dono.matricula})` : ''}`, nome, existe: false }
     }
-    const resumo = tipo === 'relacao' ? [dados.cargo, cpfFmt(r.cpf ?? ''), dados.admissao ? new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR') : null].filter(Boolean).join(' · ') : tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
+    const lojaTxt = (id: unknown) => { const f = filiais.find((x) => x.id === Number(id)); return f ? `loja ${f.codigo}` : null }
+    const resumo = tipo === 'setor' ? [dados.setor, lojaTxt(dados.filial_id), dados.cargo].filter(Boolean).join(' · ') : tipo === 'relacao' ? [dados.cargo, cpfFmt(r.cpf ?? ''), dados.admissao ? new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR') : null].filter(Boolean).join(' · ') : tipo === 'escala' ? [dados.setor, dados.turno, dados.dias_trabalho, dados.entrada && `${dados.entrada}–${dados.saida ?? '?'}`].filter(Boolean).join(' · ') : tipo === 'cargos' ? [dados.cargo, dados.salario != null ? brl(Number(dados.salario)) : null].filter(Boolean).join(' · ')
       : tipo === 'cpf' ? cpfFmt(r.cpf ?? '') : tipo === 'ctps' ? String(dados.ctps) : new Date(`${dados.admissao}T12:00`).toLocaleDateString('pt-BR')
     return { ok: true, dados, nome: r.matricula ? `${r.matricula} · ${nome}` : nome, existe: !!dados.id, resumo, parecido: parecido?.nome, outra: outras.has(i) }
   })
@@ -489,8 +498,9 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
         <h3 style={{ margin: 0 }}>📥 Importar · {TIPOS[tipo].icone} {TIPOS[tipo].nome}</h3>
         <button type="button" className="link-linha" onClick={() => { setTipo(null); setTabela(null); setMsg(null) }}>trocar tipo</button>
       </div>
-      <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {tipo === 'escala' ? 'setor, turno, dias e horários' : TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
+      <p className="kpi-nota"><strong>PDF do relatório da folha</strong> ou planilha .xlsx/.csv com a coluna do <strong>nome</strong> e {tipo === 'escala' ? 'turno, dias e horários (o setor só entra em quem ainda está sem)' : tipo === 'setor' ? 'o setor (a loja e a função, se tiver)' : TIPOS[tipo].campos.filter((c) => c !== 'loja' && c !== 'setor' && c !== 'ctps_serie').map((c) => CAMPOS.find((x) => x.id === c)!.nome.toLowerCase()).join(' e ')}. Quem já está cadastrado é atualizado; quem não está é criado.</p>
       <input type="file" accept={tipo === 'escala' ? '.html,.htm,.pdf,.xlsx,.csv' : '.pdf,.xlsx,.csv'} onChange={(e) => { const a = e.target.files?.[0]; if (a) ler(a); e.target.value = '' }} />
+      {tipo === 'setor' && !tabela && !pdf && <p className="kpi-nota">🏷️ Use o PDF <strong>"Relação funcionários por setor"</strong> da folha (um por loja). O <strong>setor</strong> e a <strong>lotação</strong> (loja, pelo CNPJ do relatório) de cada um passam a vir dele e valem mais que a escala. A função só é preenchida em quem ainda está sem.</p>}
       {tipo === 'escala' && !tabela && <p className="kpi-nota">🗓️ Da escala semanal, use o <strong>.html</strong> do sistema de Escalas novo ou o <strong>PDF</strong> "Escala semanal · Todos os setores" da versão antiga. Cada setor e loja vem num arquivo; importe um de cada vez. Quem não está no cadastro entra como <strong>⏳ pendente</strong> (sem matrícula e CPF) e é completado quando vier nos relatórios da folha.</p>}
       {escalaHtml && (
         <div className="campo"><label htmlFor="esc-loja">Loja desta escala (só para quem entrar como novo ou estiver sem loja)</label>
@@ -517,15 +527,15 @@ function Importar({ filiais, lista, empresas, fechar, feito, recarregarLista }: 
                   <option value="">— não tem —</option>{cab.map((h, i) => <option key={i} value={i}>{h || `Coluna ${i + 1}`}</option>)}
                 </select></div>
             ))}
-            {tipo === 'cargos' && mapa.loja == null && (
+            {(tipo === 'cargos' || tipo === 'setor') && mapa.loja == null && (
               <div className="campo"><label htmlFor="map-loja-padrao">Loja de todos (sem coluna loja)</label>
                 <select id="map-loja-padrao" value={lojaPadrao} onChange={(e) => setLojaPadrao(e.target.value)}>
                   <option value="">—</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
                 </select></div>
             )}
           </div>}
-          {pdf && (tipo === 'relacao' || tipo === 'cargos') && filialRel && <div className="linha-tom tom-ok">🏪 Loja pelo CNPJ do relatório: <strong>{filialRel.codigo} · {filialRel.nome}</strong></div>}
-          {pdf && (tipo === 'cargos' || tipo === 'relacao') && !filialRel && (
+          {pdf && (tipo === 'relacao' || tipo === 'cargos' || tipo === 'setor') && filialRel && <div className="linha-tom tom-ok">🏪 Loja pelo CNPJ do relatório: <strong>{filialRel.codigo} · {filialRel.nome}</strong></div>}
+          {pdf && (tipo === 'cargos' || tipo === 'relacao' || tipo === 'setor') && !filialRel && (
             <div className="campo"><label htmlFor="map-loja-pdf">Loja desses colaboradores (opcional)</label>
               <select id="map-loja-pdf" value={lojaPadrao} onChange={(e) => setLojaPadrao(e.target.value)}>
                 <option value="">— não definir —</option>{filiais.map((f) => <option key={f.id} value={f.id}>{f.codigo} · {f.nome}</option>)}
