@@ -885,8 +885,9 @@ body.com-janela { overflow: hidden; }
 /* ---------- Chamado: escolher equipamento em gavetas ---------- */
 .gaveta-equip { display: grid; gap: 8px; }
 .gaveta-equip input[type=search] { min-height: 46px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda-2); background: var(--cartao); color: var(--texto); font: inherit; font-size: 16px; }
-.gaveta-lista { display: grid; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
-.gaveta { border: 1px solid var(--borda); border-radius: 12px; background: var(--cartao); overflow: hidden; }
+.gaveta-lista { display: grid; grid-auto-rows: max-content; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+.gaveta { border: 1px solid var(--borda); border-radius: 12px; background: var(--cartao); }
+.gaveta-cab { border-radius: 12px; }
 .gaveta.aberta { border-color: var(--acento); }
 .gaveta-cab { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; color: var(--texto); font: inherit; cursor: pointer; }
 .gaveta-cab:hover { background: var(--cartao-2); }
