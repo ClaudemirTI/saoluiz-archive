@@ -4,6 +4,7 @@ import { useAuth } from '../auth'
 import { AREAS, GRUPOS } from '../areas'
 
 const MapaLojas = lazy(() => import('../components/MapaLojas'))
+const PrevisaoTempo = lazy(() => import('../components/PrevisaoTempo'))
 
 function saudacao() {
   const h = new Date().getHours()
@@ -23,12 +24,15 @@ export default function Inicio() {
 
   return (
     <>
-      <header className="cabecalho">
-        <span>{data.charAt(0).toUpperCase() + data.slice(1)}</span>
-        <h1>
-          {saudacao()}, <em>{primeiro}</em>
-        </h1>
-      </header>
+      <div className="inicio-topo">
+        <header className="cabecalho">
+          <span>{data.charAt(0).toUpperCase() + data.slice(1)}</span>
+          <h1>
+            {saudacao()}, <em>{primeiro}</em>
+          </h1>
+        </header>
+        <Suspense fallback={null}><PrevisaoTempo /></Suspense>
+      </div>
 
       {visiveis.length === 0 && (
         <div className="cartao" style={{ maxWidth: 560 }}>
