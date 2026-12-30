@@ -511,6 +511,7 @@ tr + tr td { border-top: 1px solid var(--borda); }
   background: color-mix(in srgb, var(--c) 22%, var(--cartao)); border-left: 3px solid var(--c);
 }
 .cal-ev.feito { text-decoration: line-through; opacity: 0.6; }
+.cal-ev.varios { background: color-mix(in srgb, var(--c) 45%, var(--cartao)); font-weight: 600; }
 .cal-mais { font-size: 10px; color: var(--apagado); font-weight: 700; }
 @media (max-width: 1000px) { .painel-ti { grid-template-columns: 1fr; } }
 @media (max-width: 640px) {
