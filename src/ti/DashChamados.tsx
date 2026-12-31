@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
+import Janela from '../components/Janela'
 import { useTipoGrafico, SeletorGrafico, Pizza, Linha, CORES_GRAFICO, type Serie } from './Graficos'
 
 // Métricas dos chamados (equipe de TI e master)
@@ -201,44 +202,63 @@ function GastosPorLoja({ filiais }: { filiais: { id: number; codigo: string; nom
               {porLoja.map((l) => {
                 const v = l.s + l.p
                 const chave = String(l.id ?? 'sem')
-                const lista = itens[chavePeriodo]
                 return (
                   <li key={String(l.id ?? 'sem')} style={{ display: 'grid', gap: 4 }} title={`Serviços ${brl(l.s)} · Produtos ${brl(l.p)}`}>
                     <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, flexWrap: 'wrap' }}>
                       <span>{l.nome}</span>
                       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <span><strong>{brl(v)}</strong> <span className="kpi-nota">· {total ? Math.round((v / total) * 100) : 0}%</span></span>
-                        <button type="button" className="nivel-btn" style={{ padding: '2px 10px', fontSize: 12 }} aria-expanded={aberta === chave} onClick={() => setAberta(aberta === chave ? null : chave)}>{aberta === chave ? 'Fechar ▴' : 'Ver detalhes ▾'}</button>
+                        <button type="button" className="nivel-btn" style={{ padding: '2px 10px', fontSize: 12 }} aria-expanded={aberta === chave} onClick={() => setAberta(chave)}>Ver detalhes</button>
                       </span>
                     </span>
                     {grafico === 'barras' && <div style={{ height: 16, borderRadius: 6, background: 'var(--cartao-3)', overflow: 'hidden', display: 'flex' }}>
                       <div style={{ width: `${(l.s / maxLoja) * 100}%`, background: COR_S }} />
                       <div style={{ width: `${(l.p / maxLoja) * 100}%`, background: COR_P }} />
                     </div>}
-                    {aberta === chave && (
-                      !lista ? <span className="kpi-nota">Carregando…</span> : lista === 'erro' ? <span className="kpi-nota">Não foi possível carregar os detalhes.</span> : (
-                        <div className="tabela-box" style={{ marginTop: 4 }}>
-                          <table className="tabela-relatorio">
-                            <thead><tr><th>Data</th><th>O quê</th><th>Chamado</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
-                            <tbody>
-                              {lista.filter((x) => (x.filial_id ?? null) === (l.id ?? null)).map((x, i) => (
-                                <tr key={i}>
-                                  <td style={{ whiteSpace: 'nowrap' }}>{x.data.split('-').reverse().join('/')}</td>
-                                  <td><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: x.tipo === 'produto' ? COR_P : COR_S, marginRight: 6 }} aria-hidden="true" />{x.tipo === 'produto' ? 'Produto do estoque: ' : 'Serviço: '}{x.descricao}</td>
-                                  <td>{x.chamado_id ? `#${x.chamado_id}` : '—'}</td>
-                                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{brl(x.valor)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    )}
                   </li>
                 )
               })}
             </ol>
           )}
+          {aberta && (() => {
+            const l = porLoja.find((x) => String(x.id ?? 'sem') === aberta)
+            if (!l) return null
+            const lista = itens[chavePeriodo]
+            const linhas = Array.isArray(lista) ? lista.filter((x) => (x.filial_id ?? null) === (l.id ?? null)) : []
+            return (
+              <Janela fechar={() => setAberta(null)} largura={900} rotulo={`Gastos da TI · ${l.nome}`}>
+                <div className="cartao" style={{ gap: 12 }}>
+                  <div>
+                    <h3 style={{ margin: 0 }}>💰 {l.nome}</h3>
+                    <span className="kpi-nota" style={{ textTransform: 'capitalize' }}>Gastos da TI · {nomePeriodo}</span>
+                  </div>
+                  <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                    <div className="linha-tom" style={{ display: 'grid' }}><span className="kpi-nota">Total</span><strong style={{ fontSize: 20 }}>{brl(l.s + l.p)}</strong></div>
+                    <div className="linha-tom" style={{ display: 'grid' }}><span className="kpi-nota"><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: COR_S, marginRight: 4 }} />Serviços e consertos</span><strong style={{ fontSize: 18 }}>{brl(l.s)}</strong></div>
+                    <div className="linha-tom" style={{ display: 'grid' }}><span className="kpi-nota"><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: COR_P, marginRight: 4 }} />Produtos do estoque</span><strong style={{ fontSize: 18 }}>{brl(l.p)}</strong></div>
+                  </div>
+                  {!lista ? <span className="kpi-nota">Carregando…</span> : lista === 'erro' ? <span className="kpi-nota">Não foi possível carregar os detalhes.</span> : linhas.length === 0 ? <span className="kpi-nota">Nenhum lançamento.</span> : (
+                    <div className="tabela-box">
+                      <table className="tabela-relatorio">
+                        <thead><tr><th>Data</th><th>O quê</th><th>Chamado</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
+                        <tbody>
+                          {linhas.map((x, i) => (
+                            <tr key={i}>
+                              <td style={{ whiteSpace: 'nowrap' }}>{x.data.split('-').reverse().join('/')}</td>
+                              <td><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: x.tipo === 'produto' ? COR_P : COR_S, marginRight: 6 }} aria-hidden="true" />{x.tipo === 'produto' ? 'Produto do estoque: ' : 'Serviço: '}{x.descricao}</td>
+                              <td>{x.chamado_id ? `#${x.chamado_id}` : '—'}</td>
+                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{brl(x.valor)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot><tr><td colSpan={3} style={{ fontWeight: 800 }}>{linhas.length} lançamento(s)</td><td style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}>{brl(linhas.reduce((t, x) => t + x.valor, 0))}</td></tr></tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </Janela>
+            )
+          })()}
           {modo === 'ano' && grafico === 'barras' && (
             <div style={{ display: 'grid', gap: 4 }}>
               <span className="kpi-nota">Mês a mês em {ano} (toque num mês para ver por loja)</span>
