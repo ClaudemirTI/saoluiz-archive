@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import QuadroChamados from '../ti/QuadroChamados'
 import Janela from '../components/Janela'
 import { TIPOS } from './Patrimonio'
 import { ReservaNoChamado } from '../ti/Mobilizacao'
@@ -74,6 +75,9 @@ export default function Chamados() {
   const [equips, setEquips] = useState<Record<number, EquipResumo>>({})
   const [setores, setSetores] = useState<Setor[]>([])
   const [equipNovo, setEquipNovo] = useState<EquipResumo | null>(null)
+  // lista ou quadro (kanban) dos chamados em aberto; fica guardado neste navegador
+  const [visao, setVisaoSt] = useState<'lista' | 'quadro'>(() => { try { return localStorage.getItem('chamados:visao') === 'quadro' ? 'quadro' : 'lista' } catch { return 'lista' } })
+  const setVisao = (v: 'lista' | 'quadro') => { setVisaoSt(v); try { localStorage.setItem('chamados:visao', v) } catch { /* sem armazenamento */ } }
 
   // vindo do QR / ficha do equipamento: abre o formulário já com o equipamento
   useEffect(() => {
@@ -144,19 +148,40 @@ export default function Chamados() {
       {equipe && <h2 className="grupo-titulo" style={{ marginBottom: -12 }}>Chamados</h2>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-        <nav className="abas" aria-label="Filtro" style={{ borderBottom: 0 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="seletor-visao" role="group" aria-label="Como mostrar">
+          <button type="button" className={visao === 'lista' ? 'ativo' : ''} aria-pressed={visao === 'lista'} onClick={() => setVisao('lista')}>☰ Lista</button>
+          <button type="button" className={visao === 'quadro' ? 'ativo' : ''} aria-pressed={visao === 'quadro'} onClick={() => setVisao('quadro')}>▦ Quadro</button>
+        </div>
+        {visao === 'lista' && <nav className="abas" aria-label="Filtro" style={{ borderBottom: 0 }}>
           {(['abertos', ...(usuario?.papel === 'master' || qtdAprovar ? ['aprovar'] as const : []), 'resolvidos', 'todos'] as const).map((f) => (
             <button key={f} type="button" className={`aba${filtro === f ? ' ativo' : ''}`} onClick={() => setFiltro(f)}>
               {f === 'abertos' ? 'Em aberto' : f === 'aprovar' ? `⏳ Aguardando aprovação (${qtdAprovar})` : f === 'resolvidos' ? 'Encerrados' : 'Todos'}
             </button>
           ))}
-        </nav>
+        </nav>}
+        </div>
         <button className="botao" type="button" onClick={() => { setNovo(!novo); setEquipNovo(null) }}>{novo ? 'Fechar' : '+ Abrir chamado'}</button>
       </div>
 
       {novo && <Janela fechar={() => { setNovo(false); setEquipNovo(null) }} rotulo="Abrir chamado" largura={820}><NovoChamado filiais={filiais} setores={setores} equipe={equipe} lotacoes={filiais.filter((f) => lotacoes.includes(f.id))} equipamento={equipNovo} onCriado={(id) => { setNovo(false); setEquipNovo(null); carregar(); setAberto(id) }} /></Janela>}
 
-      <div className="tabela-box so-tela-grande">
+      {visao === 'quadro' && (
+        <QuadroChamados
+          lista={lista.filter(emAberto).map((c) => ({ ...c, equipamento: c.equipamento_id && equips[c.equipamento_id] ? nomeEquip(equips[c.equipamento_id]) : undefined }))}
+          filiais={filiais} categorias={CATEGORIAS} prioridades={PRIORIDADES} nome={nome} podeMover={equipe}
+          abrir={(id) => setAberto(id)}
+          mover={async (id, status) => {
+            const c = lista.find((x) => x.id === id)
+            // levar para "Em andamento" sem responsável: quem arrastou assume
+            const extra = status === 'em_andamento' && !c?.responsavel_id && usuario?.id ? { p_responsavel_id: usuario.id } : {}
+            const { error } = await supabase.rpc('atualizar_chamado', { p_id: id, p_status: status, ...extra })
+            if (error) return false
+            await carregar(); return true
+          }} />
+      )}
+
+      {visao === 'lista' && <div className="tabela-box so-tela-grande">
         <table>
           <thead>
             <tr><th>#</th><th>Assunto</th><th>Categoria</th><th>Prioridade</th><th>Situação</th>{equipe && <th>Quem abriu</th>}<th>Responsável</th><th>Atualizado</th></tr>
@@ -181,10 +206,10 @@ export default function Chamados() {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {/* celular: chamados em cartões */}
-      <ul className="so-celular" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 8 }}>
+      {visao === 'lista' && <ul className="so-celular" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 8 }}>
         {!carregando && visiveis.length === 0 && <li className="kpi-nota">Nenhum chamado aqui.</li>}
         {visiveis.map((c) => (
           <li key={c.id}>
@@ -203,7 +228,7 @@ export default function Chamados() {
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
 
       {aberto && lista.find((c) => c.id === aberto) && (
         <Janela fechar={() => setAberto(null)} rotulo={`Chamado ${aberto}`} largura={920} semX>

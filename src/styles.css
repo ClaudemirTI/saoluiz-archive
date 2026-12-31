@@ -922,3 +922,35 @@ body.com-janela { overflow: hidden; }
   .tempo-dia-chuva { font-size: 12px; }
   .tempo-dia-desc { display: none; }
 }
+
+/* ▦ quadro (kanban) dos chamados */
+.seletor-visao { display: inline-flex; border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; background: var(--cartao); }
+.seletor-visao button { border: 0; background: transparent; color: var(--texto-2); font: inherit; font-weight: 700; padding: 10px 14px; cursor: pointer; }
+.seletor-visao button.ativo { background: var(--acento); color: var(--sobre-acento); }
+.quadro-caixa { display: grid; gap: 10px; }
+.quadro-caixa:fullscreen { background: var(--fundo); padding: 20px; overflow: auto; align-content: start; }
+.quadro-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.quadro { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 6px; }
+.quadro-col { background: var(--cartao-2); border: 1px solid var(--borda); border-radius: 16px; padding: 10px; display: grid; gap: 6px; min-height: 160px; align-content: start; transition: outline-color .15s, background .15s; outline: 2px dashed transparent; }
+.quadro-col.sobre { outline-color: var(--acento); background: var(--acento-suave); }
+.quadro-col-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.quadro-col.col-aberto .quadro-col-cab strong { color: var(--texto); }
+.quadro-qtd { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--acento); color: var(--sobre-acento); font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.quadro-dica { margin-top: -4px; }
+.quadro-cartoes { display: grid; gap: 8px; align-content: start; max-height: 70vh; overflow-y: auto; padding: 2px; }
+.quadro-caixa:fullscreen .quadro-cartoes { max-height: calc(100vh - 140px); }
+.quadro-vazio { color: var(--apagado); font-size: 13px; text-align: center; padding: 18px 0; }
+.quadro-cartao { display: grid; gap: 4px; text-align: left; font: inherit; color: var(--texto); background: var(--cartao); border: 1px solid var(--borda); border-left: 5px solid var(--borda); border-radius: 12px; padding: 10px 12px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.quadro-cartao[draggable="true"] { cursor: grab; }
+.quadro-cartao:hover { border-color: var(--acento); }
+.quadro-cartao.arrastando { opacity: .45; }
+.quadro-cartao.movendo { opacity: .6; pointer-events: none; }
+.quadro-cartao.prio-borda-urgente { border-left-color: var(--alerta); }
+.quadro-cartao.prio-borda-alta { border-left-color: var(--acento); }
+.quadro-cartao.prio-borda-media { border-left-color: var(--texto-2); }
+.quadro-cartao.prio-borda-baixa { border-left-color: var(--borda); }
+.quadro-linha1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.quadro-titulo { font-weight: 700; line-height: 1.3; }
+.quadro-rodape { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--texto-2); margin-top: 2px; }
+.quadro-parado { color: var(--alerta-texto); font-weight: 700; }
+@media (max-width: 720px) { .quadro { grid-template-columns: repeat(4, 82vw); scroll-snap-type: x mandatory; } .quadro-col { scroll-snap-align: start; } }
