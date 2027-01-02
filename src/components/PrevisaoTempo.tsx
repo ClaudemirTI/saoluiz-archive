@@ -137,7 +137,9 @@ export default function PrevisaoTempo() {
                 <strong className="tempo-nome">{c.nome}</strong>
                 {t && hoje ? (
                   <span className="tempo-num">
-                    <b>{t.agora}°</b> <span className="kpi-nota">{hoje.max}° / {hoje.min}°{hoje.mm >= 1 ? ` · ☔ ${hoje.mm} mm` : ''}</span>
+                    <b>{t.agora}°</b>
+                    <span className="kpi-nota tempo-maxmin">↑{hoje.max}° ↓{hoje.min}°</span>
+                    {hoje.mm >= 1 && <span className="kpi-nota tempo-chuva">☔ {hoje.mm} mm</span>}
                   </span>
                 ) : <span className="kpi-nota">carregando…</span>}
               </span>

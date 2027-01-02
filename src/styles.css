@@ -903,12 +903,14 @@ body.com-janela { overflow: hidden; }
 .tempo { flex: 0 1 640px; display: grid; gap: 6px; }
 .tempo-titulo { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-2); }
 .tempo-grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.tempo-cidade { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--borda); background: var(--cartao); color: var(--texto); font: inherit; cursor: pointer; text-align: left; min-width: 0; }
+.tempo-cidade { display: flex; align-items: center; gap: 8px; padding: 6px 10px; overflow: hidden; border-radius: 12px; border: 1px solid var(--borda); background: var(--cartao); color: var(--texto); font: inherit; cursor: pointer; text-align: left; min-width: 0; }
 .tempo-cidade:hover { border-color: var(--acento); background: var(--acento-suave); }
 .tempo-ic { font-size: 26px; line-height: 1; }
-.tempo-info { display: grid; min-width: 0; }
+.tempo-info { display: grid; min-width: 0; flex: 1; }
 .tempo-nome { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tempo-num { font-size: 13px; white-space: nowrap; }
+.tempo-num { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.tempo-num > * { white-space: nowrap; }
+.tempo-chuva { flex-basis: 100%; }
 .tempo-num b { font-size: 17px; color: var(--acento); }
 .tempo-dias { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .tempo-dias li { display: grid; grid-template-columns: 78px 34px 1fr 110px 70px; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--cartao-2); }
@@ -918,6 +920,9 @@ body.com-janela { overflow: hidden; }
 .tempo-dia-temp { text-align: right; }
 @media (max-width: 720px) {
   .tempo-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tempo-cidade { padding: 6px 8px; gap: 6px; }
+  .tempo-ic { font-size: 22px; }
+  .tempo-nome { font-size: 12.5px; }
   .tempo-dias li { grid-template-columns: 70px 30px 1fr 70px; }
   .tempo-dia-chuva { font-size: 12px; }
   .tempo-dia-desc { display: none; }
